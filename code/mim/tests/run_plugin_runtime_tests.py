@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+import struct
 from pathlib import Path
 
 
@@ -58,6 +59,10 @@ def main() -> int:
         write(repo / "THIRD_PARTY_NOTICES.md", "notices\n")
         for name in ("ffmpeg_MIM", "ffmpeg.real", "ffprobe"):
             write(repo / "output" / "linux-x64" / name, name)
+        wrapper=repo / "output" / "linux-x64" / "ffmpeg_MIM"
+        elf=bytearray(64);elf[:6]=b"\x7fELF\x02\x01";struct.pack_into("<H",elf,18,62)
+        portable=bytes(elf)+b"\x00GLIBC_2.2.5\x00GLIBC_2.28\x00"
+        wrapper.write_bytes(portable)
         for name in ("SageTVTranscoder.exe", "ffmpeg.real.exe", "ffprobe.exe"):
             write(repo / "output" / "windows-x64" / name, name)
 
@@ -68,6 +73,14 @@ def main() -> int:
             second = package(repo, target)
             assert sha256(second) == first_hash
             assert_archive(second, target)
+
+        archive=repo / "output/plugin/OpenSageTVVibeMIMRuntimeLinux-9.8.7.zip"
+        before=sha256(archive)
+        for invalid in (portable.replace(b"GLIBC_2.28",b"GLIBC_2.38"),b"not an ELF"):
+            wrapper.write_bytes(invalid)
+            result=subprocess.run([sys.executable,str(PACKAGER),"--repo",str(repo),"--target","linux-x64","--version","9.8.7"],capture_output=True,text=True)
+            assert result.returncode!=0 and sha256(archive)==before,"Unsafe ABI replaced a valid runtime package"
+        wrapper.write_bytes(portable)
 
         (repo / "output" / "linux-x64" / "ffprobe").unlink()
         failed = subprocess.run(

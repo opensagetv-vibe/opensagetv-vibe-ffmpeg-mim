@@ -5,8 +5,9 @@
 #include "libavcodec/avcodec.h"
 
 extern int sagetv_rate_ctrl;
+extern int sagetv_amf_rate_ctrl;
 
 void sagetv_rateadapt_feed(int ch);
-void sagetv_rateadapt_apply(AVCodecContext *enc, int64_t *applied_total);
+int sagetv_rateadapt_apply(AVCodecContext *enc, int64_t *applied_total);
 
 #endif

@@ -8,6 +8,8 @@ import hashlib
 import os
 import stat
 import zipfile
+import re
+import struct
 from pathlib import Path
 
 
@@ -38,6 +40,17 @@ def add_file(archive: zipfile.ZipFile, source: Path, destination: Path, executab
     archive.writestr(info, source.read_bytes())
 
 
+def validate_linux_wrapper(path: Path) -> None:
+    """Reject accidental host-toolchain ABI bumps before replacing an archive."""
+    data = path.read_bytes()
+    if len(data) < 64 or data[:6] != b"\x7fELF\x02\x01" or struct.unpack_from("<H", data, 18)[0] != 62:
+        raise ValueError("Linux MIM wrapper must be a little-endian x86-64 ELF")
+    versions = [tuple(int(v or b"0") for v in groups)
+                for groups in re.findall(rb"(?<=\x00)GLIBC_(\d+)\.(\d+)(?:\.(\d+))?(?=\x00)", data)]
+    if versions and max(versions) > (2, 28, 0):
+        raise ValueError("Linux MIM wrapper exceeds GLIBC_2.28; rebuild with the qualified Linux cross-toolchain")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--target", required=True, choices=["linux-x64", "windows-x64"])
@@ -53,6 +66,7 @@ def main() -> int:
     default_ini = require(repo / "ffmpeg.real.ini")
 
     if args.target == "linux-x64":
+        validate_linux_wrapper(require(built / "ffmpeg_MIM"))
         files = [
             (require(built / "ffmpeg_MIM"), "ffmpeg_MIM", True),
             (require(built / "ffmpeg.real"), "ffmpeg.real", True),

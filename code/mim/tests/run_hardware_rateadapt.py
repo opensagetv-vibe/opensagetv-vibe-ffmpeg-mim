@@ -72,25 +72,31 @@ def load_helper(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output-dir', type=Path, required=True)
+    parser.add_argument('--server', choices=['stock232','ubuntu_gpu'], default='stock232')
+    parser.add_argument('--encoder', choices=['h264_qsv','h264_nvenc','hevc_nvenc'], default='h264_qsv')
+    parser.add_argument('--task', choices=['MIM-RATE-001','MIM-NVENC-002','MIM-NVENC-003'])
     parser.add_argument('--commission-helper', type=Path, default=ROOT.parent /
                         'opensagetv-vibe-WebClient-Plugin/scripts/commission-mobile.py')
     args = parser.parse_args()
     output = args.output_dir.resolve()
-    expected = (ROOT/'artifacts/active/MIM-RATE-001').resolve()
+    task=args.task or ('MIM-NVENC-002' if args.encoder=='h264_nvenc' else 'MIM-RATE-001')
+    if args.encoder=='hevc_nvenc' and (task!='MIM-NVENC-003' or args.server!='ubuntu_gpu'):
+        raise RuntimeError('HEVC feasibility requires isolated MIM-NVENC-003/225')
+    expected = (ROOT/'artifacts/active'/task).resolve()
     if not output.is_relative_to(expected):
         raise RuntimeError('Output must belong to artifacts/active/MIM-RATE-001')
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')
     run = output / (stamp + '-' + uuid.uuid4().hex[:8])
     run.mkdir(parents=True, exist_ok=False)
     helper = load_helper(args.commission_helper)
-    cfg = helper.configuration()
-    report = {'task': 'MIM-RATE-001', 'scope': 'external installed-engine QSV only',
+    cfg = helper.configuration(args.server) if args.server!='stock232' else helper.configuration()
+    report = {'task': task, 'scope': 'external installed-engine '+args.encoder,
               'clientChanges': False, 'engine': ENGINE,
-              'settings': {'codec': 'h264_qsv', 'size': '1280x720', 'fps': 60,
+              'settings': {'codec': args.encoder, 'size': '1280x720', 'fps': 60,
                            'targetsKbps': [6000, 2000, 6000], 'changeAtSeconds': [20, 40],
                            'measurementWindows': WINDOWS, 'vbvKbits': 6000,
                            'bFrames': 0, 'hlsSegmentSeconds': 2},
-              'nvenc': 'NOT TESTED: requires an available NVIDIA GPU',
+              'nvenc': 'External measured qualification requested' if args.encoder.endswith('_nvenc') else 'NOT TESTED: requires an available NVIDIA GPU',
               'windows': 'DEFERRED', 'mimForwardingAndClients': 'NOT TESTED'}
     client = None
     remote_dir = None
@@ -112,7 +118,7 @@ def main():
         protected = [ENGINE, PROBE, ENGINE.rsplit('/', 1)[0] + '/ffmpeg.real.ini']
         before = remote('sha256sum ' + ' '.join(map(shlex.quote, protected)))
         report['runtimeHashesBefore'] = before.strip().splitlines()
-        report['gpu'] = remote('sh -c ' + shlex.quote(
+        report['gpu'] = remote('nvidia-smi --query-gpu=name,driver_version --format=csv,noheader') if args.encoder.endswith('_nvenc') else remote('sh -c ' + shlex.quote(
             'cat /sys/class/drm/renderD128/device/vendor '
             '/sys/class/drm/renderD128/device/device; '
             'readlink /sys/class/drm/renderD128/device/driver')).strip().splitlines()
@@ -135,7 +141,7 @@ def main():
                 raise AssertionError('Owned PID is not the plugin encoder')
             stat_tail = lines[1].rsplit(')', 1)[1].split()
             return {'pid': pid, 'startTicks': stat_tail[19],
-                    'gpuDescriptors': [x for x in lines[2:] if x.startswith('/dev/dri/')]}
+                    'gpuDescriptors': sorted(set(x for x in lines[2:] if x.startswith(('/dev/dri/','/dev/nvidia'))))}
 
         def encode(name, adaptive):
             destination = remote_dir + '/' + name
@@ -152,6 +158,17 @@ def main():
                        '-hls_list_size', '0', '-hls_flags', 'independent_segments',
                        '-hls_segment_filename', destination + '/part-%03d.ts',
                        destination + '/stream.m3u8']
+            if args.encoder.endswith('_nvenc'):
+                # Same installed command hook, NVENC's own CBR profile. No
+                # QSV-only options, new engine build or runtime installation.
+                start=command.index('-init_hw_device'); end=command.index('-re')
+                del command[start:end]
+                start=command.index('-vf');del command[start:start+2]
+                command[command.index('h264_qsv')]=args.encoder
+                command[command.index('veryfast')]='p1'
+                start=command.index('-look_ahead');del command[start:start+2]
+                start=command.index('-c:v')
+                command[start:start]=['-rc','cbr','-zerolatency','1','-rc-lookahead','0']
             shell = 'printf "ENCODER_PID=%s\\n" "$$"; exec ' + shlex.join(command)
             channel = client.get_transport().open_session(timeout=15)
             channel.exec_command(prefix.replace('docker exec ', 'docker exec -i ', 1) +

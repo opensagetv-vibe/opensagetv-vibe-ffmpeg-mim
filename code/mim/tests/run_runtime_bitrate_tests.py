@@ -15,7 +15,11 @@ def main():
         cases=[('native-qsv',True,'linux-x64','h264_qsv',str(fixture),'6000k',True),
                ('site-off',False,'linux-x64','h264_qsv',str(fixture),'6000k',False),
                ('pipe-refused',True,'linux-x64','h264_qsv','pipe:0','6000k',False),
-               ('nvenc-not-qualified',True,'linux-x64','h264_nvenc',str(fixture),'6000k',False),
+               ('native-nvenc',True,'linux-x64','h264_nvenc',str(fixture),'6000k',True),
+               ('nvenc-site-off',False,'linux-x64','h264_nvenc',str(fixture),'6000k',False),
+               ('nvenc-pipe-refused',True,'linux-x64','h264_nvenc','pipe:0','6000k',False),
+               ('nvenc-windows-qualified',True,'windows-x64','h264_nvenc',str(fixture),'6000k',True),
+               ('hevc-nvenc-not-qualified',True,'linux-x64','hevc_nvenc',str(fixture),'6000k',False),
                ('copy-refused',True,'linux-x64','copy',str(fixture),'6000k',False),
                ('invalid-rate-refused',True,'linux-x64','h264_qsv',str(fixture),'0',False),
                ('windows-not-qualified',True,'windows-x64','h264_qsv',str(fixture),'6000k',False)]
@@ -41,15 +45,18 @@ def main():
             assert stdout.strip(),(label,stderr[-2500:])
             child=json.loads(stdout.strip());assert '-sagetvruntimebitrate' not in child
             assert child[child.index('-vf')+1]=='scale=640:360' and child[child.index('-c:a')+1]=='ac3'
-            assert ('VIBE_RATE_CONTROL revision=1 encoder=h264_qsv' in stderr)==qualified,(label,stderr)
+            assert ('VIBE_RATE_CONTROL revision=1 encoder='+codec in stderr)==qualified,(label,stderr)
             assert ('-sagetvratectrl' in child)==qualified,(label,child)
             if qualified:
-                for flag,value in (('-maxrate','6000k'),('-bufsize','6000k'),('-bf','0'),('-look_ahead','0'),('-async_depth','1')):
+                settings=[('-maxrate','6000k'),('-bufsize','6000k'),('-bf','0')]
+                settings+=([('-rc','cbr'),('-zerolatency','1'),('-rc-lookahead','0')] if codec=='h264_nvenc' else [('-look_ahead','0'),('-async_depth','1')])
+                for flag,value in settings:
                     assert child[child.index(flag)+1]==value,(label,flag,child)
+                if codec=='h264_nvenc':assert not any(x in child for x in ('-look_ahead','-async_depth','-bitrate_limit'))
                 assert '-nostdin' not in child and child[child.index('-loglevel')+1]=='verbose'
             else:assert '-nostdin' in child and child[child.index('-bf')+1]=='2'
             rows.append({'case':label,'qualified':qualified,'privateFlagConsumed':True,'existingFilterAudioPreserved':True})
     report={'passed':True,'hardwareGpu':False,'syntheticChild':True,'rows':rows}
     args.report.parent.mkdir(parents=True,exist_ok=True);args.report.write_text(json.dumps(report,indent=2)+'\n')
-    print('PASS7 native-QSV/site/pipe/vendor/copy/bitrate/platform argument guards; no hardware claim')
+    print('PASS11 native-QSV/NVENC/site/pipe/vendor/copy/bitrate/platform argument guards; no hardware claim')
 if __name__=='__main__':main()

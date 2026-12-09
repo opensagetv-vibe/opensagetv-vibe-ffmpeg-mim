@@ -5,6 +5,8 @@ TARGET_ID="${1:?target id required: linux-x64|windows-x64}"
 PROJECT=/project
 # shellcheck disable=SC1091
 source "$PROJECT/settings.ini"
+MIM_RELEASE="$(sed -n 's/^VERSION=//p' "$PROJECT/release.properties" | tr -d '\r')"
+[[ "$MIM_RELEASE" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Invalid MIM release version' >&2; exit 1; }
 
 if [[ "${SAGETV_FFMPEG_TAG:-}" != "$FFMPEG_TAG" ]]; then
   echo "ERROR: unified image FFmpeg tag '${SAGETV_FFMPEG_TAG:-unset}' does not match $FFMPEG_TAG" >&2
@@ -57,6 +59,9 @@ fi
 
 python3 "$PROJECT/code/tools/apply_videorateadapt.py" \
   "$SRC" --compat-dir "$PROJECT/code/compat"
+python3 "$PROJECT/code/tools/apply_d3d11_surface_compat.py" "$SRC"
+python3 "$PROJECT/code/tools/apply_amf_surface_format.py" "$SRC"
+python3 "$PROJECT/code/tools/apply_vaapi_runtime_rate.py" "$SRC"
 
 cd "$SRC"
 cc_command="${CC:-cc}"
@@ -143,7 +148,7 @@ else
 fi
 
 {
-  echo "SageTV FFmpeg MIM v0.4.10"
+  echo "SageTV FFmpeg MIM v$MIM_RELEASE"
   echo "build_environment=${OPENSAGETV_VIBE_BUILD_ENV_VERSION:-unknown}"
   echo "ffmpeg_toolchain=${OPENSAGETV_VIBE_FFMPEG_TOOLCHAIN:-unknown}"
   echo "target=$TARGET_ID"

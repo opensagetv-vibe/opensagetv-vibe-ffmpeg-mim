@@ -51,7 +51,7 @@ def main() -> int:
         if not (root / rel).is_file():
             raise RuntimeError(f"Not an expected FFmpeg tree: missing {rel}")
 
-    for name in ("sagetv_rateadapt.c", "sagetv_rateadapt.h"):
+    for name in ("sagetv_rateadapt.c", "sagetv_rateadapt.h", "sagetv_amf_rateadapt.h"):
         shutil.copy2(compat / name, root / "fftools" / name)
         print(f"[copied] fftools/{name}")
 
@@ -66,6 +66,10 @@ def main() -> int:
     stdin_anchor = '''    { "stdin",                  OPT_TYPE_BOOL, OPT_EXPERT,\n        { &stdin_interaction },\n      "enable or disable interaction on standard input" },\n'''
     rate_opt = '''    { "sagetvratectrl",           OPT_TYPE_BOOL, OPT_EXPERT,\n        { &sagetv_rate_ctrl },\n        "accept SageTV videorateadapt commands through stdin" },\n'''
     insert_after(opt, stdin_anchor, rate_opt, "SageTV rate-control option")
+    insert_after(opt, rate_opt, '''    { "sagetvamfratectrl",        OPT_TYPE_BOOL, OPT_EXPERT,
+        { &sagetv_amf_rate_ctrl },
+        "enable qualified native AMF bitrate property updates" },
+''', "SageTV AMF native property capability")
 
     ffmpeg = root / "fftools/ffmpeg.c"
     insert_after(ffmpeg, '#include "ffmpeg.h"\n', '#include "sagetv_rateadapt.h"\n', "ffmpeg include")
@@ -88,7 +92,7 @@ def main() -> int:
     replace_once(enc, enc_priv_anchor, enc_priv_new, "encoder rate state")
 
     send_anchor = '''    update_benchmark(NULL);\n\n    ret = avcodec_send_frame(enc, frame);\n'''
-    send_new = '''    if (frame && enc->codec_type == AVMEDIA_TYPE_VIDEO)\n        sagetv_rateadapt_apply(enc, &ep->sagetv_rate_adjust_applied);\n\n    update_benchmark(NULL);\n\n    ret = avcodec_send_frame(enc, frame);\n'''
+    send_new = '''    if (frame && enc->codec_type == AVMEDIA_TYPE_VIDEO) {\n        ret = sagetv_rateadapt_apply(enc, &ep->sagetv_rate_adjust_applied);\n        if (ret < 0)\n            return ret;\n    }\n\n    update_benchmark(NULL);\n\n    ret = avcodec_send_frame(enc, frame);\n'''
     replace_once(enc, send_anchor, send_new, "runtime videorateadapt")
 
     (root / ".sagetv_videorateadapt_only").write_text(

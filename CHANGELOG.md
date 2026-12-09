@@ -1,5 +1,329 @@
 # Changelog
 
+## 0.4.40 beta release preparation (2026-12-09)
+
+- Consolidate qualified continuous Push, source-audio selection, conservative
+  startup/rate control and source-owned growing-file seeks since0.4.20.
+- Preserve exact engine binaries and stock SageTV. Native wrapper/contracts and
+  inspected deterministic Linux/Windows runtime archives pass PUBLISH-002.
+- Platform-specific hardware/filter/rate results retain their recorded limits;
+  held experimental Mesa changes are not bundled or advertised as qualified.
+
+## 0.4.40 development — real growing MPEG-TS seeks
+
+- Returned RTX2060 Windows172 native-first and WSL113 affected MIM40 gates
+  now pass, including independent A/V-clock source frames, matching caption
+  preroll/new growing A/V and measured same-PID high/low/recovery output.
+  Exact backend limits remain in MIM-WIN-004/STOCK-015; engines/Core unchanged.
+
+- Fix `follow=1` hiding file size and causing input-side seeks to silently
+  replay the beginning. Resolve a bounded keyframe byte window with the
+  existing FFprobe, then trim at most eight seconds on both media and caption
+  outputs. Short seeks use bounded output trim; zero/completed inputs retain
+  their existing paths. Invalid/missing probe data fails explicitly.
+- No SageTV Core or FFmpeg engine patch. Both wrappers compile; all four
+  qualified engine files remain byte-identical. Linux source-frame matches at
+  120/480 seconds are within one frame of an independent accurate-seek window.
+  Native225 and later returned172 native/WSL affected client/growing
+  qualification pass to their separate recorded scopes.
+
+## 0.4.39 development — native RX5500 qualification
+
+- Correct VAAPI availability geometry to320x180; RX5500 rejects64x64 even when
+  actual media encoding works. No media dimension or encoder-policy change.
+- Negotiate only the measured native RX5500/Mesa26.2.4/radeonsi/kernel7.0.0-44
+  runtime-rate profile and selected PCI render node; preserve opt-ins, existing
+  WSL profile, cache invalidation and unqualified fixed/switching fallback.
+  External6006/2018/5975kbps/same PID/clean decode and native consumers pass
+  MIM-AMD-LINUX-001 to exact recorded scope; unsupported paths remain explicit.
+
+## 0.4.38 development — exact WSL VAAPI native-rate qualification
+
+- Default-off native VAAPI CBR submission is restricted to the qualified
+  RX5500/Mesa26.2.4 D3D12 profile and matching optional engine capability.
+  External high/low/recovery packets, final portable installed self-test,
+  affected Non-Pro/Chrome/WebKit consumers and final preservation pass
+  MIM-AMD-WSL-002. Explicit Software decode/filter and driver limits remain.
+- Positive hardware proof is identity-bound and invalidated on runtime failure.
+  Valid future-dated owned Push restart memory is treated as stale, using the
+  lower of startup seed and remembered safe rate. Malformed/foreign/symlink
+  memory is still refused. Wrapper pre-child failures now log explicitly.
+- Stock Core/FFmpeg, authoritative INI, native Linux/Unraid defaults and the
+  installed native Windows37 runtime remain unchanged. Cross-compiled Windows38
+  is not a new native hardware qualification.
+- Canonical Linux cross-compiler wrapper3774 requires at most GLIBC2.25;
+  packaging rejects non-ELF/too-new ABI without overwriting a valid archive.
+  Protocol/11 actual-wrapper argument guards, package negatives/determinism
+  and final installed affected smoke/output pass; prior9497 matrix provenance
+  remains separate rather than rerunning unchanged-source player matrices.
+
+## 0.4.37 development — native AMF rate properties (scoped qualification complete)
+
+- Explicit optional engine capability updates AMF target/peak on the owned
+  encoder thread and fails closed on failed/ignored writes. Native external
+  H264/HEVC high/low/recovery output, installed settings, eight Non-Pro rows,
+  real800kbps recovery and Chromium/WebKit HLS pass their affected scope.
+- Windows H264 AMF CBR negotiation and property+produced-progress ACK integrate
+  with the existing owned protocol. Linux/old-engine/Windows QSV remain gated.
+- Explicit D3D11 render-target-only allocation, visible rectangles and SDR
+  matrix/range preserve the upstream default. Direct scaler pixel checks pass
+  34.75/34.79dB; optional AMF VideoConverter remains below28dB, not PASS.
+  GPU deinterlace/bit-exact decoder certification remain unavailable.
+- Final native38 protected files/INI/boot/power verification passes; original
+  exclusive WSL ownership is restored. See MIM-AMD-WIN-002 compact result.
+
+## 0.4.36 development — WSL encode-only resize
+
+- Default H264 VAAPI Software-decode resize on WSL/d3d12 now uses CPU scale
+  before NV12 upload, avoiding the independently reproduced Mesa VPP crash.
+  Keep encoder/size/cadence/captions, custom templates and native Linux/Unraid/
+  full-GPU/other backends unchanged. Installed MIM-AMD-WSL-001 scaled/remote/
+  Fixed/Direct/HLS/growing/HDMI and final stock/runtime/INI gates pass. Native
+  AMF35 scope is also complete, with explicit unsupported driver/rate limits.
+  No Core/engine/INI change or publication.
+
+## Unreleased0.4.35
+
+- MIM-AMD-WIN-001: native AMF system-memory encodes reuse existing software
+  deinterlace/scale templates instead of dropping Auto/On filtering. Off,
+  explicit caller filters/hardware surfaces, Copy and Linux remain unchanged.
+  AMF's configured speed preset uses its actual `-quality` option. Actual
+  Android .34 producer argv exposed both omissions; installed output/consumer
+  qualification of this correction remains required.
+
+## Unreleased0.4.34
+
+- MIM-AMD-WIN-001: native Windows AMF/D3D12 encoder availability probes use
+  320x180 instead of 64x64. An identical installed RX5500 comparison fails
+  only at 64x64; the invalid synthetic geometry blocked Android HLS startup.
+  No safe client override exists for the provider's private encoder preflight.
+  Linux/Unraid probes, engines, INI and stock Core are unchanged. Installed
+  consumer qualification remains required; API support is not runtime-rate PASS.
+
+## Unreleased0.4.33
+
+- MIM-INTEL-WIN-001 native185 Intel qualification completes to explicit
+  supported/unsupported/failure scope, including both adapters' native output/
+  pixels/rates and actual Non-Pro/browser recorded/growing consumers. Protected
+  stock36/engines/effective INI/setup and final tuner/owner/power cleanup verify.
+  Windows QSV production in-place, HEVC reset and VAOn12 limits stay explicit;
+  older Chromium153 WS fallback is not relabelled PASS. No new runtime binary,
+  Pro/WSL/server-Core change or publication in the final continuation.
+
+- MIM-INTEL-WIN-001: Windows status records now carry the wrapper's exact
+  OS creation identity. Status ignores reused/mismatched PIDs; older records
+  retain a creation-versus-recorded-start check. An actual old job on185 was
+  falsely attached to csrss.exe after reboot, blocking idle diagnostics.
+  No process is stopped and unmatched metadata is preserved for review.
+  Linux liveness, engines, authoritative INI and stock Core stay unchanged.
+  Both wrappers build; installed qualification remains in the parent task.
+
+## Unreleased0.4.32 / 0.4.31
+
+- MIM-WIN-003 / WSL-001 / WSL-003 actual native and Windows-hosted Docker
+  qualification is complete to available RTX2060 scope. Non-Pro and both host
+  browsers, rates/growing/seek/CC/fallback/restoration retain separate native/
+  WSL evidence. Safe VAAPI MPEG2 encode-only output is qualified; unavailable
+  MPEG2 decode, crashing GPU filters and HEVC timeout are not PASS. Stock,
+  settings and final idle state are preserved; no Pro/publication update.
+
+- On the strictly identified WSL2/d3d12 VAAPI path, use a valid320x180 encode
+  preflight instead of the rejected64x64 picture (driver minimum width160).
+  Native Linux/Unraid VAAPI and other backends keep their qualified probes.
+- Zero-B H264 VAAPI without explicit references uses one reference on that
+  same WSL path. Installed-engine default output reproduced invalid references;
+  guarded output from the real MPEG2 fixture strictly decodes. Explicit caller
+  references/B-frames and other codecs/platforms are preserved. No engine/Core
+  replacement or full-GPU MPEG2 capability is implied. MIM-WSL-003 owns actual
+  consumer qualification and restoration; not published.
+
+## Unreleased0.4.30
+
+- Allow the existing explicit Linux growing GPU-decode opt-in only with an
+  actual compressed-video caption-tap claim on a local stock-controlled input.
+  Absent/off/unclaimed/native-Windows behavior stays unchanged. Client settings
+  cannot correct this wrapper-owned caption/decoder policy; no Core workaround.
+- Both wrappers/native guards/package pass, engines unchanged. Normal manager
+ 1530 stock226 and actual Non-Pro1248 growing NVDEC/NVENC/CC/HDMI/three seeks/
+  settings-power restoration pass (MIM-WSL-002). Stop/release final0/0/0 verified.
+  No growing Push runtime-rate, other GPU or publication claim.
+
+## 0.4.29 (unreleased)
+
+- Recognize a strict Microsoft/WSL2 kernel plus character /dev/dxg when
+  deciding whether Auto may run the real NVIDIA encoding preflight. VAAPI's
+  WSL candidate also requires a character DRM render node. Visibility alone
+  never advertises a usable encoder. Capability reporting uses the same gate.
+- Non-Pro WSL Direct reproduced requested_encoder_unavailable because the
+  native NVIDIA device-name heuristic rejected GPU-P. The already qualified
+  explicit Web CUDA pipeline established that this was not missing hardware.
+  Client pinning would mask, not fix, the runtime's Auto selection defect.
+- Native Linux/Unraid vendor rules, Windows selection, explicit policies,
+  FFmpeg/ffprobe engines and INIs stay unchanged. Pure WSL/native negative
+  assertions, full MIM tests and both wrapper builds pass; actual consumer
+  qualification remains under MIM-WSL-001, not implied by these tests.
+
+## Owned Push cooldown queue (0.4.28 development, 2026-12-06)
+
+- Preserve a valid same-generation bounded request until native cooldown
+  completion. Previously it was removed before checking that cooldown, so
+  the public controller could remain pending without an engine command.
+  Stale/invalid/duplicate and ambiguous-confirmation guards remain intact.
+- Real Windows broadcast acceptance exposed this under MIM-WIN-003. The new
+  deterministic regression fails on0.4.27 and passes with this correction.
+  Engine/Core/INI bytes are unchanged; installation and consumer tests are
+  separate acceptance gates.
+
+## Windows growing Push (0.4.27 development, 2026-12-06)
+
+- Enable the already negotiated H.264 NVENC mailbox for Windows growing-file
+  Push jobs. Keep the existing file follower, timestamps, rate bounds and child
+  containment. Growing snapshot startup identities cannot inherit completed-file
+  restart memory; Linux active-input restrictions are unchanged.
+- The installed0.4.26 fails the new external generation test;0.4.27 passes real
+  input growth, same encoder identity, bitrate output, clocks and full decode.
+  Consumer acceptance remains MIM-WIN-003, not this native checkpoint.
+
+## Windows NVENC / owned Push (0.4.26 development, 2026-12-06)
+
+- Extend the existing H.264 NVENC rate hook and owned stock Push mailbox to
+  Windows. Windows QSV and other unqualified encoders remain unavailable.
+- Use atomic Windows replacement, a kernel-owned liveness marker and a
+  kill-on-close child job. Poll bounded control requests even with idle stdin;
+  require native average/max-rate receipts and subsequent output before ACK.
+- Keep caption-safe GPU negotiation explicit. Engines, live INI, stock Core
+  and original FFmpeg are not replaced. Native measured-rate, clock/decode and
+  two-owner abrupt-stop tests pass; consumer qualification is MIM-WIN-002.
+
+## MIM-NVENC-003 extended RTX2060 qualification (2026-12-05, unreleased)
+
+- Add bounded external active-file, four-encoder and HEVC feasibility tools.
+  Verify actual growing bytes, same encoder identity, high/low/recovered
+  output, timestamps and complete decode rather than accepting command ACKs.
+- Existing0.4.25 wrapper/engine/provider bytes remain installed unchanged.
+  Actual clients and delivery recovery are separately owned by WEB-158 and
+  TRANSPORT-034. Their loader defects are corrected client-side, not by
+  changing stock Core or adding producer restarts. HEVC feasibility does not
+  advertise a new adaptive client capability.
+
+## In-place NVENC control (0.4.25 development, 2026-12-05)
+
+- Extend the existing explicit Linux H.264 runtime profile and owned Push
+  generation mailbox to NVIDIA NVENC, with its own CBR/zero-lookahead options
+  and separately negotiated revision. QSV-only options never reach NVENC.
+- Paired native rate receipts plus subsequent output are required; API errors,
+  stale/duplicate commands, unsupported codecs/platforms and absent opt-ins
+  retain fail-closed behavior. All four engine binaries remain unchanged.
+- RTX2060 external measured6->2->6Mbps and installed settings6->2->2.5Mbps
+  tests pass with continuous clocks/clean decode and the same process. Owning
+  results/MIM-NVENC-002 records consumer qualification and exact exclusions.
+
+## Software-frame deinterlace mapping (0.4.24 development, 2026-12-05)
+
+- Restore existing software filter templates for mapped CPU-decoded NVENC and
+  software encoding. The consumed legacy flag previously left interlaced input
+  woven. Respect Off and explicit caller filters; Copy/native/full-GPU paths,
+  stock Core, all engines and authoritative INI remain unchanged.
+- MIM-DEINT-001 owns failed-before pixels, argv regressions, wrapper/package
+  builds and normal-manager/affected consumer qualification. No publication.
+- Installed225 active-file/growing input also passes actual software-decode/
+  NVENC filtering and finite EOF/cleanup; no new tuner, configuration or image
+  package required. External runner uses existing host Python, not an assumed
+  Python installation inside the minimal runtime image.
+
+## NVIDIA preflight correction (0.4.23 development, 2026-12-04)
+
+- Use a bounded320x180 NVENC availability sample: RTX2060 rejects the old
+  64x64 sample despite working real encodes. Other backends, cache/timeout
+  behavior, all four real engine hashes and the installed INI are unchanged.
+- Full native tests, argv/cache negatives and Linux/Windows wrapper/package
+  builds pass. Actual stock225/Linux NVDEC/filter/NVENC H.264/HEVC output and
+  Non-Pro/browser playback/adaptation checks pass their recorded scopes.
+  Windows GPU, Pascal and NVENC in-place bitrate control are not claimed.
+
+## Owned Push selected audio (unreleased, 2026-12-02)
+
+- Apply authorized exact-source audio ordinal only to the single primary audio
+  map; preserve the qualified optional subtitle map and caption sidecar. Reject
+  unknown extra maps, malformed/foreign and symlink selectors.
+- Full native/negative/package tests and both wrapper builds pass with all real
+  engines unchanged. Stock232092800/Non-Pro1222 actual STV/440Hz HDMI/seek/source
+  reset/disabled fallback pass. No Windows runtime or publication claim.
+
+## Keyframe/full-GPU follow-ups (unreleased, 2026-12-02)
+
+- MIM-SEEK-003 bounds compressed keyframe/header preroll, with accurate decoded
+  content, selected-audio/CEA, source refusal and pre-output fallback. GOP15/60/
+  120, parent/cancel/EOF/concurrency pass; warm bytes248-275ms vs1051-1096ms3s.
+- MIM-SEEK-004 adds explicit QSV decode/VPP/encode hardware surfaces, source-rate
+  correction and bounded exact rational A53 mapping.360 original tuple payloads,
+  moving-field quality/cadence/audio, exact EOF, blocked cancel and two GPU owners
+  pass. Warm bytes161-175ms are NOT installed client seeks. Four Non-Pro stock
+  Pull/Hardware output consumers/ordinary seeks/HDMI pass with settings restored.
+- External qualification only: no installed route/default/Core/engine/INI change.
+  Custody/profile/adaptation and persistent transitions remain unqualified; one
+  CPU/QSV comparison exit is unproven after8+24passing repeats, not claimed fixed.
+  Diagnostic exit capture and UNKNOWN-safe scratch custody added. START-003
+  separates native/client clocks and finds no further safe unnecessary wait.
+  Exact results in owning003/004 and Android024; raw retirement is recoverable.
+
+## Pinned persistent-worker readiness study (unreleased, 2026-12-02)
+
+- MIM-SEEK-002 adds external pinned9.0.1 selected-AAC/TCP/A53/epoch worker and
+  actual decoding/spectral/clock/concurrency/cancellation/source-refusal/EOF/
+  parent-loss tests plus CPU field-motion pixel oracle. Real232QSV streaming
+  and exact owned scratch/stock20 cleanup pass; qualified engine bytes unchanged.
+- Production NO_GO, not a runtime route: filtered warm socket bytes1.04-1.31s
+  are no win over current~0.7-0.9s GPU consumer frames. Full GPU/policy/plugin
+  custody/actual persistent consumers remain unqualified. Natural EOF releases
+  hardware; do not claim QSV resume after a NULL drain. No install/default/Core
+  change. MIM-START-002 declines unsafe metadata cache; provider owns the proven
+  capability-cache correction. Exact limits in results/MIM-SEEK-002.
+
+## Bounded obsolete Push shutdown and external seek study (unreleased0.4.22, 2026-12-02)
+
+- Optional negotiated Linux fast-stop handles only abandoned isolated regular-
+  completed-file Push encode output. Preserve normal EOF/STOP/raw/growing/
+  Direct/DVD/conversion/old callers. Bounded reservation/rewrite/header phase
+  logs improve attribution without proxying media or claiming frame timings.
+- Both wrappers, eight boundary cases, full native/real-media/provider/package
+  suites and current1214 Non-Pro both Exo/GSY/CEA/audio/seeks/EOF pass; stock20,
+  engines/INI and final idle state verify through normal-manager232 install.
+- External same-context QSV seek measures~147ms first-packet benefit with strict
+  epoch/refusal checks. Production NO_GO, not an installed persistent route;
+  pinned engine/AAC/socket/caption-clock/concurrency requirements unqualified.
+  Canonical experiment and compact results record the boundaries. No release.
+
+## Hardware cache and bounded QSV budgets (unreleased0.4.21, 2026-12-01)
+
+- MIM-CACHE-001 removes only a proven failed preflight identity, including its
+  render device; good probes do not expire and bitrate changes reuse them.
+- Both wrappers/full native suite/stock232 Non-Pro recovery pass to the owning
+  result's scope. Low-QSV-budget consumer qualification remains in progress.
+
+## TRANSPORT-005 caption-safe GPU Push (unreleased, 2026-12-01)
+
+- Reuse qualified GPU decode/filter/encode only with an actual original-video
+  caption listener claim. Negotiated profiles may wait at most2s for replacement
+  reservation; old callers gain no wait. Fix reproduced seek replacement before
+  Android FLUSH without Core/INI/engine edits. Clear released claim state.
+- Both wrappers/full native suite and three Linux Non-Pro Push GPU/caption/
+  seek rows plus HLS control pass; protected stock20/four engines unchanged.
+  No Windows runtime/live/WAN/all-vendor claim or publication. Compact result
+  records exact hashes and linked Android deployment limits.
+
+## TRANSPORT-003 continuous Push control (unreleased, 2026-11-28)
+
+- Validate optional profile ownership; use bounded per-generation local mailbox
+  and require encoder reset plus produced progress before ACK. Preserve normal
+  stock media/stdin/control/STOP and ordinary legacy callers. Reject duplicate,
+  stale, unsupported and filesystem-alias requests. Cleanup only known owned
+  generation files after exit; foreign content/symlinks remain untouched.
+- Both wrappers build (Linuxc388c208/Windows4a54de89), four engines unchanged;
+  full native suite passes. Actual Linux QSV same-process output changes and
+  affected Non-Pro1195 rows pass with stock Core unchanged. Linux H.264 QSV
+  completed-file scope only; no Windows/live/raw-pipe/all-vendor claim/release.
+
 ## 0.4.20 release preparation - 2026-11-26
 
 - User-authorized beta publication includes the qualified stock-compatible

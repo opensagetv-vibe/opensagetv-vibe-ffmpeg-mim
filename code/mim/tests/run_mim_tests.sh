@@ -10,13 +10,32 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 MIM="$TMP/ffmpeg"
 CXX_BIN="${CXX:-g++}"
+python3 -m unittest discover -s "$ROOT/code/mim/tests" -p test_motion_edge_quality.py
+python3 -m unittest discover -s "$ROOT/code/mim/tests" -p test_native_filter_patches.py
+"${CC:-cc}" -std=c11 -Wall -Wextra -Werror "$ROOT/code/mim/tests/amf_rate_properties_test.c" -o "$TMP/amf-rate-properties-test"
+"$TMP/amf-rate-properties-test"
+"$CXX_BIN" -std=c++17 -O2 "$ROOT/code/mim/tests/active_ts_seek_test.cpp" -o "$TMP/active-ts-seek-test"
+"$TMP/active-ts-seek-test"
+bash "$ROOT/code/mim/tests/run_preflight_cache_test.sh"
 "$CXX_BIN" -std=c++17 -O2 -pipe -pthread -static -s \
   "$ROOT/code/mim/sagetv_ffmpeg_mim.cpp" -o "$MIM"
+"$CXX_BIN" -std=c++17 -O1 -pthread "$ROOT/code/mim/tests/push_rate_bridge_test.cpp" -o "$TMP/push-rate-bridge-test"
+"$TMP/push-rate-bridge-test" "$TMP/push-rate-bridge"
+"$CXX_BIN" -std=c++17 -O1 -pthread "$ROOT/code/mim/tests/push_audio_selection_test.cpp" -o "$TMP/push-audio-test"
+"$TMP/push-audio-test" "$TMP/push-audio"
 MIM_PROBE_TEST_BINARY="$MIM" python3 "$ROOT/code/mim/tests/run_mpegts_probe_tests.py"
+MIM_PROBE_TEST_BINARY="$MIM" python3 "$ROOT/code/mim/tests/run_active_ts_seek_tests.py"
 MIM_PROBE_TEST_BINARY="$MIM" python3 "$ROOT/code/mim/tests/run_vaapi_caption_repack_tests.py"
 MIM_PROBE_TEST_BINARY="$MIM" python3 "$ROOT/code/mim/tests/run_hardware_backend_tests.py"
+MIM_PROBE_TEST_BINARY="$MIM" python3 "$ROOT/code/mim/tests/run_software_deinterlace_tests.py"
+MIM_PROBE_TEST_BINARY="$MIM" python3 "$ROOT/code/mim/tests/run_qsv_budget_tests.py"
+MIM_PROBE_TEST_BINARY="$MIM" python3 "$ROOT/code/mim/tests/run_push_fast_stop_tests.py"
 "$CXX_BIN" -std=c++17 -pthread "$ROOT/code/mim/tests/windows_qsv_device_test.cpp" -o "$TMP/windows-qsv-device-test"
 "$TMP/windows-qsv-device-test"
+"$CXX_BIN" -std=c++17 -pthread "$ROOT/code/mim/tests/windows_status_identity_test.cpp" -o "$TMP/windows-status-identity-test"
+"$TMP/windows-status-identity-test"
+"$CXX_BIN" -std=c++17 -O1 -pthread "$ROOT/code/mim/tests/windows_amf_filter_test.cpp" -o "$TMP/windows-amf-filter-test"
+"$TMP/windows-amf-filter-test" "$TMP/windows-amf-filter"
 cat > "$TMP/ffmpeg.real" <<'SH'
 #!/usr/bin/env bash
 if [[ " $* " == *" -encoders "* ]]; then
@@ -153,6 +172,8 @@ d="$($TMP/ffmpeg --mim-dry-run --version)"
 CAPTION_POOL="$TMP/cache/status/caption-pool"
 mkdir -p "$CAPTION_POOL"
 CAPTION_TOKEN=0123456789abcdef0123456789abcdef
+# TRANSPORT-005: actual tap custody, not merely an installed plugin, permits GPU decode.
+sed -i 's/^hardware_decode=false$/hardware_decode=true/' "$TMP/ffmpeg.real.ini"
 sed -i '/^\[caption_side_channel\]$/,/^\[/ s/^enabled=false$/enabled=true/' "$TMP/ffmpeg.real.ini"
 touch "$CAPTION_POOL/available-39001-$CAPTION_TOKEN.slot"
 side="$({ sleep .2; printf 'STOP\n'; } | $TMP/ffmpeg -stdinctrl -i "$TMP/media/test.ts" -vcodec mpeg4 -b 4M -f mpegts -)"
@@ -162,11 +183,29 @@ side="$({ sleep .2; printf 'STOP\n'; } | $TMP/ffmpeg -stdinctrl -i "$TMP/media/t
 s="$($TMP/ffmpeg --mim-status)"
 [[ "$s" == *'"captionSideChannel":true'* ]]
 [[ "$s" == *'"captionPort":39001'* ]]
+[[ "$s" == *'"hardwareDecode":true'* ]]
+[[ "$side" == *"<-hwaccel> <qsv>"* ]]
+[[ "$side" == *"deinterlace_qsv"* ]]
+[[ "$side" != *"yadif"* ]]
 [[ "$s" != *"$CAPTION_TOKEN"* ]]
 grep -q 'caption-side-channel: claimed loopback port=39001' "$TMP/ffmpeg.real.log"
 grep -q 'caption-side-channel: released loopback port=39001' "$TMP/ffmpeg.real.log"
 side="$({ sleep .2; printf 'STOP\n'; } | $TMP/ffmpeg -stdinctrl -i "$TMP/media/test.ts" -vcodec mpeg4 -b 4M -f mpegts -)"
 [[ "$side" != *"udp://127.0.0.1:"* ]]
+[[ "$side" != *"<-hwaccel> <qsv>"* ]]
+
+# Negotiated Vibe profiles can wait for a seek replacement reservation. A
+# delayed advertisement must select the same caption-safe GPU pipeline; the
+# private hint cannot leak into FFmpeg. Missing slots retain safe fallback.
+(sleep .3; touch "$CAPTION_POOL/available-39001-$CAPTION_TOKEN.slot") &
+advertiser=$!
+side="$({ sleep 1; printf 'STOP\n'; } | $TMP/ffmpeg -sagetvwaitcaption -stdinctrl -i "$TMP/media/test.ts" -vcodec mpeg4 -b 4M -f mpegts -)"
+wait "$advertiser"
+[[ "$side" == *"<-hwaccel> <qsv>"* && "$side" == *"udp://127.0.0.1:39001"* ]]
+[[ "$side" != *"sagetvwaitcaption"* ]]
+! compgen -G "$CAPTION_POOL/job-*.slot" >/dev/null
+side="$({ sleep 3; printf 'STOP\n'; } | $TMP/ffmpeg -sagetvwaitcaption -stdinctrl -i "$TMP/media/test.ts" -vcodec mpeg4 -b 4M -f mpegts -)"
+[[ "$side" != *"<-hwaccel> <qsv>"* && "$side" != *"sagetvwaitcaption"* ]]
 
 # SageTV-specific -dumpmetadata must be translated for modern FFmpeg rather
 # than passed through as an unknown option.  SageTV intentionally requests
