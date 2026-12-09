@@ -2,6 +2,8 @@
 /cache/
 /dist/
 /code/tools/__pycache__/
+__pycache__/
+*.pyc
 *.tar
 *.zip
 /artifacts/*

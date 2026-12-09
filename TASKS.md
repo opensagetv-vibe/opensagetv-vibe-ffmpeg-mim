@@ -4,6 +4,8 @@ PUBLISH-002 (Web owner),2026-12-09: user authorizes0.4.40 source/runtime beta
 publication. Revalidate native contracts and deterministic Linux/Windows
 packages, preserve recorded per-host physical scope and unchanged engines.
 Paused experimental container Mesa work is not part of these runtime archives.
+Publication hygiene excludes generated Python bytecode/test caches; these are
+not source or runtime assets and are removed from the public source index.
 
 > **Pre-commit task maintenance:** Immediately before every repository commit, move
 > completed `[x]` items out of active sections and into
