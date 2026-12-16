@@ -17,7 +17,7 @@ spec=importlib.util.spec_from_file_location('commission',WEB/'scripts/commission
 C=importlib.util.module_from_spec(spec);spec.loader.exec_module(C)
 
 def main():
-    out=ROOT/'artifacts/active/MIM-STDIN-001';out.mkdir(parents=True,exist_ok=True)
+    out=(ROOT.parent.parent / 'workspace/opensagetv-vibe-ffmpeg-mim/tmp/active/MIM-STDIN-001');out.mkdir(parents=True,exist_ok=True)
     if Path(os.environ.get('SAGETV_ARTIFACT_DIR','')).resolve()!=out.resolve():raise RuntimeError('Exact owning artifact directory required')
     env=load_test_environment();serial=env.device_serial()
     if serial!='192.168.10.25:5555' or env.server_address()!='192.168.10.232':raise RuntimeError('Exact commissioned Non-Pro/stock232 required')
@@ -29,7 +29,7 @@ def main():
         if adb.shell('getprop ro.product.model').strip()!='AFTMM':raise RuntimeError('Wrong model')
         path=adb.shell('pm path opensagetv.vibe.miniclient.debug').strip()
         if not re.fullmatch(r'package:/data/app/[A-Za-z0-9._~+/=-]+/base\.apk',path):raise RuntimeError('Unambiguous installed development APK required')
-        apk=ANDROID/'artifacts/firetv/OpenSageTV-Vibe-Android-Client-debug.apk'
+        apk=(ANDROID.parent.parent / 'workspace/opensagetv-vibe-android-client/output/packages/OpenSageTV-Vibe-Android-Client-debug.apk')
         blob=subprocess.run(adb._base(True)+['exec-out','cat',path[8:]],stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=60,check=True).stdout
         installed_sha=hashlib.sha256(blob).hexdigest()
         if len(blob)!=apk.stat().st_size or installed_sha!=hashlib.sha256(apk.read_bytes()).hexdigest():raise RuntimeError('Installed APK differs from built candidate')

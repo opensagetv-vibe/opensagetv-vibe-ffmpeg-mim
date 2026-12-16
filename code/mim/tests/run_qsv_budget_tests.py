@@ -4,7 +4,7 @@ import configparser,hashlib,os,shlex,shutil,subprocess,tempfile
 from pathlib import Path
 root=Path(__file__).resolve().parents[3]
 with tempfile.TemporaryDirectory(prefix='vibe-qsv-budget-') as scratch:
- work=Path(scratch);shutil.copy2(os.environ.get('MIM_PROBE_TEST_BINARY',root/'output/linux-x64/ffmpeg_MIM'),work/'ffmpeg_MIM')
+ work=Path(scratch);shutil.copy2(os.environ.get('MIM_PROBE_TEST_BINARY',root/'../../workspace/opensagetv-vibe-ffmpeg-mim/output/linux-x64/ffmpeg_MIM'),work/'ffmpeg_MIM')
  (work/'ffmpeg.real').write_text('#!/bin/sh\nprintf " V..... libx264\\n V..... h264_qsv\\n V..... h264_vaapi\\n V..... h264_nvenc\\n"\n');(work/'ffmpeg.real').chmod(0o755)
  ini=configparser.ConfigParser(interpolation=None);ini.read(root/'ffmpeg.real.ini')
  for section,values in {'general':{'enabled':'true'},'hardware':{'backend':'qsv','preflight_hardware_encode':'false'},'logging':{'file':str(work/'mim.log')},'status':{'directory':str(work/'status')},'stdinctrl':{'runtime_bitrate_control':'true'}}.items():

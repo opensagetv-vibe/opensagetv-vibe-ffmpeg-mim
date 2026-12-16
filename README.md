@@ -1,5 +1,29 @@
 # OpenSageTV Vibe FFmpeg/MIM
 
+## Current local storage
+
+Run this project's `python workspace.py` from any directory to recreate
+`../../workspace/opensagetv-vibe-ffmpeg-mim/tmp`, `output` and `persistent`.
+Build/test/run entrypoints use these external folders; source stays here.
+`tmp` holds caches/staging/active captures; `output` holds packages, fixtures
+and compact results; `persistent` holds local settings, credentials and keys.
+Do not delete the whole workspace without backing up persistent data and
+private email. Missing folders are recreated; missing unique contents are not.
+Retire obsolete owned data to `workspace/_deleteme/opensagetv-vibe-ffmpeg-mim/` with its
+original relative path. Never empty it automatically. Emails belong only in
+`workspace/_EMAIL/` and never in Git/packages. Older artifact paths below are
+historical; see `workspace/shared/output/STOCK-CLEANUP-001/LAYOUT_MOVES.jsonl`
+for the hash-verified relocation map. Shared scripts now live in
+`projects/shared/scripts/`, but this project's initializer is self-contained.
+
+Development0.4.41 adds private Intel185 WSL VAAPI runtime-rate qualification
+only for the exact nine-patch Mesa26.2.4 library SHA256 and tested UHD770/
+ArcA750 identities. Required safe single-list/CQP-initialization/IDR flags
+must be enabled; flag changes invalidate the positive proof cache. Other
+drivers/cards and ordinary Linux/Unraid defaults remain unchanged. The
+STOCK-019 external proof is complete; MIM-INTEL-WSL-001 owns the separate
+installed provider/client acceptance and is not implied by this source note.
+
 Development0.4.40 fixes real growing MPEG-TS input seeks that FFmpeg follow=1
 could silently ignore. Existing FFprobe resolves a bounded aligned keyframe
 byte window with matching primary/caption output trim; invalid probe data

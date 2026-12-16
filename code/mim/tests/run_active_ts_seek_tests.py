@@ -3,7 +3,7 @@ import configparser,json,os,shutil,subprocess,tempfile
 from pathlib import Path
 root=Path(__file__).resolve().parents[3]
 with tempfile.TemporaryDirectory(prefix='mim-active-seek-') as temporary:
-    work=Path(temporary);binary=work/'ffmpeg_MIM';shutil.copy2(Path(os.environ.get('MIM_PROBE_TEST_BINARY',root/'output/linux-x64/ffmpeg_MIM')),binary)
+    work=Path(temporary);binary=work/'ffmpeg_MIM';shutil.copy2(Path(os.environ.get('MIM_PROBE_TEST_BINARY',root/'../../workspace/opensagetv-vibe-ffmpeg-mim/output/linux-x64/ffmpeg_MIM')),binary)
     source=work/'input.ts';source.write_bytes(bytes(4000000))
     engine=work/'ffmpeg.real';engine.write_text('#!/usr/bin/python3\nimport json,sys\nprint(json.dumps(sys.argv[1:]))\n');engine.chmod(0o755)
     probe=work/'ffprobe'

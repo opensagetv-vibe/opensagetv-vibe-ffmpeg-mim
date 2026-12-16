@@ -56,7 +56,7 @@ grep -q 'cp "$PROJECT/diagnose_sagetv_abort.sh" "$OUT/diagnose_sagetv_abort.sh"'
 grep -q 'MIM_NAME=SageTVTranscoder.exe' "$ROOT/code/docker/build_target_unified.sh"
 
 
-# Runtime Docker checks belong to the separate opensagetv-vibe-container project.
+# Runtime Docker checks belong to the separate sagetvopen-sagetv-server-java11-gpu project.
 # This repository validates only FFmpeg/MIM source, configuration, and output.
 
 # v0.4.10 keeps containment and restores stock FormatParser stream syntax.

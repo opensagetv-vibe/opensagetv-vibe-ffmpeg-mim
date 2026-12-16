@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 with tempfile.TemporaryDirectory(prefix='vibe-vaapi-cc-') as scratch:
     work = Path(scratch)
-    shutil.copy2(Path(os.environ.get('MIM_PROBE_TEST_BINARY', ROOT/'output/linux-x64/ffmpeg_MIM')), work/'ffmpeg_MIM')
+    shutil.copy2(Path(os.environ.get('MIM_PROBE_TEST_BINARY', ROOT/'../../workspace/opensagetv-vibe-ffmpeg-mim/output/linux-x64/ffmpeg_MIM')), work/'ffmpeg_MIM')
     real = work/'ffmpeg.real'
     real.write_text('#!/bin/sh\nprintf " V..... h264_vaapi\\n V..... hevc_vaapi\\n V..... h264_qsv\\n V..... h264_nvenc\\n V..... libx264\\n"\n')
     real.chmod(0o755)

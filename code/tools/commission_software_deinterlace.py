@@ -19,7 +19,7 @@ parser.add_argument('--task',default='MIM-DEINT-001',choices=['MIM-DEINT-001','M
 args=parser.parse_args()
 assert not args.output.exists(),'Unique receipt required; inspect old job before retry'
 args.output.parent.mkdir(parents=True,exist_ok=True)
-web=ROOT.parent/'opensagetv-vibe-WebClient-Plugin'
+web=ROOT.parent.parent / 'projects/opensagetv-vibe-WebClient-Plugin'
 if not web.exists():web=ROOT.parent/'web-client-plugin'
 spec=importlib.util.spec_from_file_location('commission',web/'scripts/commission-mobile.py')
 C=importlib.util.module_from_spec(spec);spec.loader.exec_module(C);cfg=C.configuration('ubuntu_gpu')
@@ -48,7 +48,7 @@ with C.ssh(cfg) as ssh:
         mount=next(m['Source'] for m in inspect['Mounts'] if m['Destination']=='/opt/sagetv')
         assert mount=='/srv/sagetv225/appdata','Exact commissioned stock appdata required'
         base=mount+'/server';directory=base+'/SageTVPluginsDev.d';catalog=base+'/SageTVPluginsDev.xml'
-        wrapper=(ROOT/'output/linux-x64/ffmpeg_MIM').read_bytes()
+        wrapper=(ROOT/'../../workspace/opensagetv-vibe-ffmpeg-mim/output/linux-x64/ffmpeg_MIM').read_bytes()
         expected=hashlib.sha256(wrapper).hexdigest();report['wrapperSha256']=expected
         version='0.1.36.'+time.strftime('%Y%m%d.%H%M%S',time.gmtime());report['version']=version
         with ssh.open_sftp() as files:
@@ -65,7 +65,7 @@ with C.ssh(cfg) as ssh:
             if args.with_java:
                 packages=[p for p in entry.findall('Package') if p.findtext('PackageType')=='JAR'];assert len(packages)==1
                 jar_package=packages[0]
-                jar=(ROOT.parent/'opensagetv-vibe-FFmpeg-Plugin/dist/dev/SageTVFFmpegPlugin.jar').read_bytes()
+                jar=(ROOT.parent/'../workspace/opensagetv-vibe-FFmpeg-Plugin/output/dist/dev/SageTVFFmpegPlugin.jar').read_bytes()
                 with zipfile.ZipFile(io.BytesIO(jar)) as z:assert not any(n.startswith('sage/') for n in z.namelist())
                 packaged=io.BytesIO()
                 with zipfile.ZipFile(packaged,'w',zipfile.ZIP_DEFLATED) as z:z.writestr('SageTVFFmpegPlugin.jar',jar)
@@ -78,7 +78,7 @@ with C.ssh(cfg) as ssh:
                 for item in ('ffmpeg_MIM','ffmpeg.real','ffprobe','ffmpeg.real.ini.default','THIRD_PARTY_NOTICES.md'):
                     if item=='ffmpeg_MIM':data=wrapper
                     elif item in ('ffmpeg.real','ffprobe'):
-                        data=(ROOT/'output/linux-x64'/item).read_bytes()
+                        data=(ROOT/'../../workspace/opensagetv-vibe-ffmpeg-mim/output/linux-x64'/item).read_bytes()
                         actual=remote('docker exec '+name+' sha256sum '+runtime+item).split()[0]
                         assert actual==hashlib.sha256(data).hexdigest(),'Engine mismatch'
                     else:

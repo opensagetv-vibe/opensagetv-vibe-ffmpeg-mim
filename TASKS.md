@@ -25,108 +25,43 @@ requested Windows FFmpeg/MIM consumer qualification only. No full-vendor claim.
 
 ## Windows/WSL commissioning status
 
-MIM-WIN-004 is scoped complete2026-12-09; see artifacts/results/MIM-WIN-004/RESULT.md
-and parent STOCK-015 for exact acceptance, builds, final preservation and limits.
-
-MIM-AMD-LINUX-001 is scoped complete2026-12-08: see artifacts/results/MIM-AMD-LINUX-001/RESULT.md
-and parent STOCK-013 for installed builds, actual affected consumer/output
-proof and final preservation. Explicit unsupported/unexplained observations
-remain non-PASS; no other-card/platform, Pro or publication inference.
-
-MIM-AMD-WSL-002 is scoped complete: exact RX5500/Mesa26.2.4 native VAAPI
-submission/output, bounded restart-memory handling, canonical portable wrapper,
-affected Non-Pro/browser consumers and final preservation pass. Existing
-6PASS/4FAIL/3UNSUPPORTED GPU-check recipes remain explicit, not all-GPU PASS.
-See its ledger/result; no native Linux/Unraid default or stock Core change.
-
-MIM-AMD-WIN-002 is scoped complete; its ledger/result records qualified native
-AMF rate propagation, compatible D3D11 scaling and affected consumers, alongside
-explicit unqualified VPP/decoder/deinterlace/D3D12 paths. Docker002 has separate proof.
-
-MIM-AMD-WSL-001 is scoped complete: bounded default WSL CPU resizing before
-upload, actual scaled/remote/growing output and final caption/stock preservation
-pass. Native Linux/custom/full-GPU/other backends and engine/INI are unchanged.
-See its ledger/result; unresolved Mesa capabilities are not certified working.
-
-MIM-AMD-WIN-001 native RX5500 scope is complete; STOCK-012 owns the separate
-Docker/WSL work next. Available native output/pixels/rates and recorded/growing
-Non-Pro/Chrome/WebKit acceptance are documented in the completion ledger/result.
-Unsupported/failing API paths and engine runtime-control limits remain explicit.
-
-MIM-INTEL-WIN-001 and its provider/Android/Web dependencies are scoped complete.
-Both Intel adapters' native APIs/output/pixels/rates, recorded consumers and
-real tuner3 growing capture are qualified to the explicit result. Driver/API
-unsupported/failure rows and older Chromium pre-upgrade fallback remain
-non-PASS. Final stock36/engines/setup/settings/tuner/owners/power-task cleanup
-verify; no WSL inference, Pro update or publication. See its ledger/results.
-
-MIM-WSL-002 scoped complete; ledger/results preserve its explicit opt-in and
-growing Push runtime-control exclusion. Parent WSL matrix remains active.
-
-MIM-WIN-002 is scoped complete in its ledger/results. Native Windows control,
-normal-manager provider and Non-Pro/browser consumers qualify the new Windows
-H.264 NVENC/Push revisions. Independent vendors/platforms remain separate.
-
-
-Current2026-11-24: normal-manager FFmpeg0.1.35/MIM0.4.20 and final Web3.3.0
-are loaded on stock185. Windows raw input, exact Java8 owned stop, four Non-Pro
-HLS delegates, completed Copy/Direct Transcode, classic Fixed controls, native
-DVD and both browser recording/DVD rows pass. Installed isolated public HLS
-decoderEOF/caption-clear passes WebKit/software and Chromium/Auto QSV; stock
-native terminal Pause is a separate documented boundary, not decoderEOF PASS.
-MIM-WIN-001 is complete to the qualified scope in its ledger/result, not
-universal Windows GPU or all-defects-fixed certification. Growing Non-Pro
-HLS/Copy/Direct/classic controls and actual Chromium/WebKit consumers pass.
-Original136 preferences/awake leases restored, borrowed tuner3 released,
-37stock files/INI unchanged, independent final sessions/markers/processes0.
-Portmaster0x13A remains unchanged by user direction. An intermittent raw-QSV
-device failure/WebKit inspection hang does not recur on fresh Auto or four
-file/four raw-Java8 comparisons; cause remains unproven, not silently fixed.
-Windows in-place rate and full hardware decode/VPP remain unavailable.
-See artifacts/results/MIM-WIN-001/RESULT.md and WINDOWS_CRASH.md.
-No publication or unrelated matrix replay.
-
-## Other runtime commissioning
-
-MIM-NVENC-003 is scoped complete: all five extended current225 tests and
-actual consumer gates pass. Generated growing input is not a tuner session;
-external HEVC feasibility is not production negotiation. See ledger/results.
-
-MIM-NVENC-002 is scoped complete; Linux H.264 RTX2060 same-process output and
-affected clients pass. See its ledger and artifacts/results/MIM-NVENC-002.
-
-
-MIM-START-003/SEEK-003/SEEK-004 scoped experiments are complete in the ledger
-and owning compact results. No persistent production capability is installed:
-negotiated custody/profile/session transitions remain unqualified. One original
-CPU/QSV comparison exit is unproven/non-repeated, not corrected or counted PASS;
-its minimum evidence stays active under003. Preserve these explicit boundaries.
-
-MIM-START-002 and MIM-SEEK-002 are scoped complete in the ledger/results.
-The latter is an external negative readiness decision, not production playback
-integration. No worker capability/install/default change or consumer PASS.
-
-MIM-PUSH-STOP-001 and MIM-SEEK-001 are scoped complete in the ledger. The
-external persistent experiment is production NO_GO, not a new advertised route.
-See artifacts/results/MIM-SEEK-001/QUALIFICATION.json and Android017 results.
-
-MIM-PUSH-START-001 is scoped complete in the ledger; Android
-results/TRANSPORT-014/RESULT.md owns actual consumer/SDK evidence and limits.
-
-TRANSPORT-005 affected runtime/Non-Pro Linux qualification is ledger-complete;
-see artifacts/results/TRANSPORT-005/RESULT.md. Independent commissioning below
-is not implied complete by that scoped result.
-
-TRANSPORT-003's Linux/Non-Pro affected scope is ledger-complete. See compact
-artifacts/results/TRANSPORT-003; unrelated vendor/platform commissioning below
-is not implied by this exact-generation QSV completed-file qualification.
-
-MIM-PROBE-001 affected Linux/Non-Pro qualification is complete in the ledger
-and artifacts/results/MIM-PROBE-001. Preserve independent platform/vendor
-limitations and the deferred original-stock routing boundary; no publication.
-
-MIM-OUTPUT-001 scoped development qualification is complete in the ledger;
-retain independent platform/vendor/release conditions below.
+- [ ] **MIM-INTEL-WSL-001 - Intel185 runtime-rate integration remains OPEN.**
+  **2026-12-15 follow-up:** MIM0.4.43 replaced the EOF guard's exact
+  host/driver predicate with generic WSL D3D12 VA-API detection while retaining
+  completed-source, H.264 output, caption and finite-bound safeguards and the
+  old INI opt-out key. Installed pinned Mesa26.2.4 Docker image passes UHD770
+  Chromium/WebKit and Non-Pro Direct HLS full GPU/caption/seek/EOF; ArcA750
+  passes isolated full-chain EOF. MIM suite and Linux/Windows packaging pass.
+  Same-encoder client-facing rate control remains disabled/unqualified. See
+  stock owner `workspace/sagetvopen-sagetv-server-java11-gpu/output/results/STOCK-020/full-gpu-workaround/RESULT.md`.
+  **2026-12-15 scoped completed-file gate:** MIM 0.4.42's default-on,
+  opt-out `intel185_completed_eof_loop` now passes installed Non-Pro Direct
+  HLS and Chromium/WebKit HLS startup, captions, ordered seeks and EOF on the
+  exact Intel185 Mesa26.3.2 host. The false setting suppresses the loop and
+  both output bounds in an installed-runtime dry-run. No underlying Mesa fix,
+  live/growing qualification or in-place bitrate PASS is inferred. Evidence:
+  stock owner `output/results/STOCK-020/eof-loop-plugin/RESULT.md`.
+  Mesa26.3.2 with five bounded encode patches passes both-GPU standalone
+  bitrate/clock/strict-decode but fails installed ordinary Non-Pro at seeked
+  encoder EOF (exit139 twice). Exact WSL core maps an unmapped Intel UMD write
+  through Mesa d3d12_video_encoder_flush; caller cause remains open. Manager.20
+  is installed/loaded, refuses all eight failed hashes before positive cache,
+  and advertises VAAPI in-place capability0. Borrowed defaults restored; nine
+  rollback/failure containers and referenced images retained stopped, temporary
+  catalog/listener/four test ports released. Stock/native/enrollment/boot/drivers
+  remain protected. Intel before AMD. Result: stock owner STOCK-020/mesa2632.
+  **2026-12-15 exact-driver rate sub-gate:** Private manager `.37`/MIM0.4.44
+  installed on isolated stock Intel185 permits runtime control only for the
+  bounded completed-file Arc A750 profile. Real Chromium/WebKit HLS packet
+  measurements follow requested 2500 -> 2000 -> 2500 kb/s (2512 -> 1997 ->
+  2423/2531 kb/s), with A/V, CC1, seeks and EOF passing. Non-Pro HLS passes
+  1000 -> 800 -> 1000 in-place control with advancing A/V, ordered seek and
+  EOF on the 90-second fixture. Both opt-ins were restored false; rate-off
+  Chromium/WebKit/Non-Pro regressions pass. `.35`/`.36` pre-command argument
+  gate failures were diagnosed and corrected, not mislabeled hardware fails.
+  No default/public release or live/growing/UHD/other-driver certification.
+  Underlying Mesa EOF and its upstream report remain open. Owner evidence:
+  `workspace/sagetvopen-sagetv-server-java11-gpu/output/results/STOCK-020/LOCAL_PC_ISSUES_AND_PATCHES.md`.
 
 - [ ] Finish isolated-server commissioning of the locally passing stock-era
   thumbnail command compatibility. MIM now removes the historical private
@@ -235,7 +170,7 @@ retain independent platform/vendor/release conditions below.
   deleted; persistent plan preserved, finite awake lease handed to STOCK-012.
   No Pro175/232/Core/engine/release change. Independent Docker work follows;
   no repeated Intel/NVIDIA matrices. See
-  [result](artifacts/results/MIM-AMD-WIN-001/RESULT.md).
+  [result](../../workspace/opensagetv-vibe-ffmpeg-mim/output/results/MIM-AMD-WIN-001/RESULT.md).
 
 - [x] **MIM-INTEL-WIN-001 - Full native Windows185 Intel qualification**
   (2026-12-07). User2026-12-06 full185 scope and2026-12-07 tuner3 approval.

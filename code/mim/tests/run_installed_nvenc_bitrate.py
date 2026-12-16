@@ -7,7 +7,7 @@ import argparse,hashlib,importlib.util,json,time,urllib.request
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[3]
 p=argparse.ArgumentParser();p.add_argument('--receipt',type=Path,required=True);p.add_argument('--output',type=Path,required=True);a=p.parse_args()
-spec=importlib.util.spec_from_file_location('commission',ROOT.parent/'opensagetv-vibe-WebClient-Plugin/scripts/commission-mobile.py')
+spec=importlib.util.spec_from_file_location('commission',ROOT.parent.parent / 'projects/opensagetv-vibe-WebClient-Plugin/scripts/commission-mobile.py')
 C=importlib.util.module_from_spec(spec);spec.loader.exec_module(C);cfg=C.configuration('ubuntu_gpu')
 receipt=json.loads(a.receipt.read_text());r={'task':'MIM-NVENC-002','passed':False,'clientPlayback':False}
 assert not a.output.exists();a.output.parent.mkdir(parents=True,exist_ok=True)

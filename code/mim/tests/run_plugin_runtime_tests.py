@@ -54,17 +54,19 @@ def assert_archive(path: Path, target: str) -> None:
 
 def main() -> int:
     with tempfile.TemporaryDirectory() as temporary:
-        repo = Path(temporary)
+        repo = Path(temporary)/'projects/opensagetv-vibe-ffmpeg-mim'
+        repo.mkdir(parents=True)
+        output=Path(temporary)/'workspace/opensagetv-vibe-ffmpeg-mim/output'
         write(repo / "ffmpeg.real.ini", "[general]\nenabled=true\n")
         write(repo / "THIRD_PARTY_NOTICES.md", "notices\n")
         for name in ("ffmpeg_MIM", "ffmpeg.real", "ffprobe"):
-            write(repo / "output" / "linux-x64" / name, name)
-        wrapper=repo / "output" / "linux-x64" / "ffmpeg_MIM"
+            write(output / "linux-x64" / name, name)
+        wrapper=output / "linux-x64" / "ffmpeg_MIM"
         elf=bytearray(64);elf[:6]=b"\x7fELF\x02\x01";struct.pack_into("<H",elf,18,62)
         portable=bytes(elf)+b"\x00GLIBC_2.2.5\x00GLIBC_2.28\x00"
         wrapper.write_bytes(portable)
         for name in ("SageTVTranscoder.exe", "ffmpeg.real.exe", "ffprobe.exe"):
-            write(repo / "output" / "windows-x64" / name, name)
+            write(output / "windows-x64" / name, name)
 
         for target in ("linux-x64", "windows-x64"):
             first = package(repo, target)
@@ -74,7 +76,7 @@ def main() -> int:
             assert sha256(second) == first_hash
             assert_archive(second, target)
 
-        archive=repo / "output/plugin/OpenSageTVVibeMIMRuntimeLinux-9.8.7.zip"
+        archive=output / "plugin/OpenSageTVVibeMIMRuntimeLinux-9.8.7.zip"
         before=sha256(archive)
         for invalid in (portable.replace(b"GLIBC_2.28",b"GLIBC_2.38"),b"not an ELF"):
             wrapper.write_bytes(invalid)
@@ -82,7 +84,7 @@ def main() -> int:
             assert result.returncode!=0 and sha256(archive)==before,"Unsafe ABI replaced a valid runtime package"
         wrapper.write_bytes(portable)
 
-        (repo / "output" / "linux-x64" / "ffprobe").unlink()
+        (output / "linux-x64" / "ffprobe").unlink()
         failed = subprocess.run(
             [sys.executable, str(PACKAGER), "--repo", str(repo), "--target", "linux-x64", "--version", "9.8.7"],
             text=True,

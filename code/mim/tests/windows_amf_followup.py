@@ -11,7 +11,7 @@ spec=importlib.util.spec_from_file_location('windows_qualification',Path(__file_
 w=importlib.util.module_from_spec(spec);spec.loader.exec_module(w)
 
 def activity(native=False):
- config=tomllib.loads((ROOT.parent/'opensagetv-vibe-android-client/config/firetv.toml').read_text(encoding='utf-8'))['servers']['windows_amd' if native else 'windows_amd_wsl']
+ config=tomllib.loads((ROOT.parent/'../workspace/opensagetv-vibe-android-client/persistent/config/firetv.toml').read_text(encoding='utf-8'))['servers']['windows_amd' if native else 'windows_amd_wsl']
  assert config['address']=='192.168.10.176' and config['stock'] is True
  request=Request('http://192.168.10.176:8270/v1/control',data=urlencode({'action':'server.activity'}).encode(),headers={'Authorization':'Bearer '+config['core_mcp_token']})
  with build_opener(ProxyHandler({})).open(request,timeout=20) as reply:return json.load(reply)
@@ -19,7 +19,7 @@ def activity(native=False):
 def main():
  p=argparse.ArgumentParser();p.add_argument('--run-amd176',action='store_true',required=True);p.add_argument('--case',choices=['rate','filters','inventory'],required=True);p.add_argument('--encoder',choices=['h264_amf','hevc_amf'],default='h264_amf');p.add_argument('--candidate',action='store_true');p.add_argument('--candidate-receipt',type=Path);p.add_argument('--candidate-path',type=Path);p.add_argument('--native-server',action='store_true');args=p.parse_args()
  assert not args.candidate_path or args.candidate
- stamp=time.strftime('%Y%m%dT%H%M%SZ',time.gmtime());out=ROOT/'artifacts/active/MIM-AMD-WIN-002';out.mkdir(parents=True,exist_ok=True)
+ stamp=time.strftime('%Y%m%dT%H%M%SZ',time.gmtime());out=(ROOT.parent.parent / 'workspace/opensagetv-vibe-ffmpeg-mim/tmp/active/MIM-AMD-WIN-002');out.mkdir(parents=True,exist_ok=True)
  path=out/(stamp+'-'+args.case+'-'+args.encoder+('-candidate' if args.candidate else '-installed')+'.json');assert not path.exists()
  cfg=dict(w.configuration());assert cfg['host']=='192.168.10.226' and cfg['stock'] is True;cfg['host']='192.168.10.176'
  scratch='C:/ProgramData/OpenSageTVVibe/qualification/MIM-AMD-WIN-002-'+stamp+'-'+uuid.uuid4().hex[:8]
@@ -33,8 +33,8 @@ def main():
    with paramiko.SFTPClient.from_transport(connection) as sftp:
     with sftp.open(scratch+'.ps1','wx') as stream:stream.write(payload)
     if args.candidate:
-     candidate=(args.candidate_path or ROOT/'output/windows-x64/ffmpeg.real.exe').resolve()
-     assert candidate==ROOT/'output/windows-x64/ffmpeg.real.exe' or candidate.is_relative_to((WORKSPACE/'artifacts/temp').resolve())
+     candidate=(args.candidate_path or ROOT/'../../workspace/opensagetv-vibe-ffmpeg-mim/output/windows-x64/ffmpeg.real.exe').resolve()
+     assert candidate==ROOT/'../../workspace/opensagetv-vibe-ffmpeg-mim/output/windows-x64/ffmpeg.real.exe' or candidate.is_relative_to((WORKSPACE/'workspace/opensagetv-vibe-ffmpeg-mim/tmp/staging').resolve())
      assert candidate.is_file() and not candidate.is_symlink();r['candidateSha256']=hashlib.sha256(candidate.read_bytes()).hexdigest()
      if args.candidate_receipt:
       receipt=args.candidate_receipt.resolve();assert receipt.is_relative_to(out.resolve())
@@ -53,7 +53,7 @@ def main():
       with sftp.open(engine,'wx') as stream:stream.write(candidate.read_bytes())
     else:assert not args.candidate_receipt
     if args.candidate:r['candidatePath']=engine
-   state=json.loads((WORKSPACE/'artifacts/temp/amd176-scratch.json').read_text());fixture=state['remote'];assert fixture.startswith('C:/ProgramData/OpenSageTVVibe/qualification/MIM-AMD-WIN-001-')
+   state=json.loads((WORKSPACE/'workspace/opensagetv-vibe-ffmpeg-mim/persistent/qualification/amd176-scratch.json').read_text());fixture=state['remote'];assert fixture.startswith('C:/ProgramData/OpenSageTVVibe/qualification/MIM-AMD-WIN-001-')
    path.write_text(json.dumps(r,indent=2)+'\n',encoding='utf-8')
    command="& powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File '"+scratch+".ps1' -OutputDirectory '"+scratch+"' -Engine '"+engine+"' -Case '"+args.case+"' -Encoder '"+args.encoder+"' -FixtureRoot '"+fixture+"'; Get-Content -LiteralPath '"+scratch+"/result.json' -Raw"
    code,output,error=w.powershell(connection,command,timeout=130);r['remoteExit']=code;r['stderr']=error;r['result']=json.loads(output);r['passed']=code==0 and r['result']['passed'] is True

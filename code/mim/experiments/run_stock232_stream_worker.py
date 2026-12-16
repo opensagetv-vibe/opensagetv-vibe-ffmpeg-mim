@@ -16,12 +16,12 @@ def main():
     parser.add_argument('--frame-limit',type=int,choices=(60,900),default=60);args=parser.parse_args()
     assert not args.output.exists();args.output.mkdir(parents=True)
     assert args.rounds==1 or not(args.backpressure or args.natural_eof)
-    root=Path(__file__).resolve().parents[3];binary=(args.binary or root/'artifacts/active/MIM-SEEK-002/persistent_stream_worker').resolve()
-    assert binary.is_file() and binary.is_relative_to(root/'artifacts/active')
+    root=Path(__file__).resolve().parents[3];binary=(args.binary or (root.parent.parent / 'workspace/opensagetv-vibe-ffmpeg-mim/tmp/active/MIM-SEEK-002/persistent_stream_worker')).resolve()
+    assert binary.is_file() and binary.is_relative_to((root.parent.parent / 'workspace/opensagetv-vibe-ffmpeg-mim/tmp/active'))
     if args.fixture_file:
         args.fixture_file=args.fixture_file.resolve()
         assert args.fixture_file.is_file() and args.fixture_file.suffix=='.ts' and args.fixture_file.stat().st_size<64*1024*1024
-        assert any(args.fixture_file.is_relative_to(root/'artifacts/active'/task) for task in ('MIM-SEEK-003','MIM-SEEK-004'))
+        assert any(args.fixture_file.is_relative_to((root.parent.parent / 'workspace/opensagetv-vibe-ffmpeg-mim/tmp/active')/task) for task in ('MIM-SEEK-003','MIM-SEEK-004'))
         assert not args.natural_eof,'Canonical90s EOF oracle only'
     spec=importlib.util.spec_from_file_location('commission','/workspace/web-client-plugin/scripts/commission-mobile.py');c=importlib.util.module_from_spec(spec);spec.loader.exec_module(c);cfg=c.configuration();assert cfg['address']=='192.168.10.232'
     report={'passed':False,'productionIntegrated':False,'workerBinarySha256':hashlib.sha256(binary.read_bytes()).hexdigest(),'gpuRequested':args.gpu,'keyframesRequested':args.keyframes,'scope':'pinned9 real loopback TCP and selected AAC; no advertised playback route'}

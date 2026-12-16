@@ -3,7 +3,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 MIM_VERSION="$(sed -n 's/^VERSION=//p' "$ROOT/release.properties" | tr -d '\r')"
 [[ "$MIM_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-OUT="$ROOT/output/linux-x64"
+OUT="$ROOT/../../workspace/opensagetv-vibe-ffmpeg-mim/output/linux-x64"
 
 mkdir -p "$OUT"
 TMP="$(mktemp -d)"
@@ -889,6 +889,6 @@ grep -q 'containing EPIPE' "$TMP/ffmpeg.real.log"
 
 echo "[PASS] MIM mapping + MiniPlayer switch teardown + crash-containment tests"
 python3 "$ROOT/code/mim/tests/run_qsv_caption_queue_tests.py" --wrapper "$MIM" \
-  --report "$ROOT/output/test-results/qsv-caption-queue.json"
+  --report "$ROOT/../../workspace/opensagetv-vibe-ffmpeg-mim/output/test-results/qsv-caption-queue.json"
 python3 "$ROOT/code/mim/tests/run_stdin_eof_tests.py"
 python3 "$ROOT/code/mim/tests/run_raw_duplex_tests.py"

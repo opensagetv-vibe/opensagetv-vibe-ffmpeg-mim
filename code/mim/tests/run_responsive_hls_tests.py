@@ -30,9 +30,9 @@ def main():
     try:
         with tempfile.TemporaryDirectory(prefix='vibe-responsive-hls-') as staging:
             temp = Path(staging)
-            shutil.copy2(ROOT/'output/linux-x64/ffmpeg_MIM', temp/'ffmpeg_MIM')
+            shutil.copy2(ROOT/'../../workspace/opensagetv-vibe-ffmpeg-mim/output/linux-x64/ffmpeg_MIM', temp/'ffmpeg_MIM')
             for name in ('ffmpeg.real', 'ffprobe'):
-                (temp/name).symlink_to(ROOT/'output/linux-x64'/name)
+                (temp/name).symlink_to(ROOT/'../../workspace/opensagetv-vibe-ffmpeg-mim/output/linux-x64'/name)
             # Explicit temporary software-only configuration. Source INI and
             # installed settings remain byte-for-byte unchanged.
             ini = temp/'test.ini'

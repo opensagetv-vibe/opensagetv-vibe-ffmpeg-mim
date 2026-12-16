@@ -14,7 +14,7 @@ web=root.parent/'opensagetv-vibe-WebClient-Plugin'
 if not web.is_dir():web=Path('/workspace/web-client-plugin')
 spec=importlib.util.spec_from_file_location('c',web/'scripts/commission-mobile.py')
 C=importlib.util.module_from_spec(spec);spec.loader.exec_module(C);cfg=C.configuration('ubuntu_gpu')
-out=root/'artifacts/active/MIM-NVENC-003';out.mkdir(parents=True,exist_ok=True)
+out=(root.parent.parent / 'workspace/opensagetv-vibe-ffmpeg-mim/tmp/active/MIM-NVENC-003');out.mkdir(parents=True,exist_ok=True)
 stamp=time.strftime('%Y%m%dT%H%M%SZ',time.gmtime())
 result={'case':a.case,'passed':False}
 worker=Path(__file__).with_name('nvenc_extended_worker.py').read_text()

@@ -30,12 +30,12 @@ def main():
     if not 1<=args.repeat<=6:raise RuntimeError('Repeat must be1..6')
     if not 1<=args.seconds<=48:raise RuntimeError('Duration must be1..48')
     if not names or any(n not in CASES for n in names):raise RuntimeError('Closed case list required')
-    helper=ROOT.parent/'opensagetv-vibe-WebClient-Plugin/scripts/commission-mobile.py'
+    helper=ROOT.parent.parent / 'projects/opensagetv-vibe-WebClient-Plugin/scripts/commission-mobile.py'
     if not helper.is_file():helper=Path('/workspace/web-client-plugin/scripts/commission-mobile.py')
     c=runpy.run_path(str(helper))
     cfg=c['configuration']()
     stamp=datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')
-    output=ROOT/'artifacts/active/MIM-QSV-001';output.mkdir(parents=True,exist_ok=True)
+    output=(ROOT.parent.parent / 'workspace/opensagetv-vibe-ffmpeg-mim/tmp/active/MIM-QSV-001');output.mkdir(parents=True,exist_ok=True)
     report={'task':'MIM-QSV-001','installedEngine':ENGINE,'fixture':FIXTURE,'clientUsed':False,'rows':[]}
     remote_dir=None
     with c['ssh'](cfg) as ssh:

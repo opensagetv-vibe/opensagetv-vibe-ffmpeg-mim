@@ -4,6 +4,26 @@
 #include <cassert>
 int main(int argc,char** argv){
     assert(argc==2);fs::path root=argv[1];
+    assert(intel185_runtime_rate_driver_refused("1c14f27bfd5c4e98ef09772fb8017bf095dbd2d0d007a1e896149b3efacbe303"));
+    assert(intel185_runtime_rate_driver_refused("bfb98de64d338bb83cc6e6b0ed4028bd106c599c459207aca0e61080131c0887"));
+    assert(!intel185_runtime_rate_driver_refused("127a643e020a0f9bcbfd42f868d9d7cd4c3199af44ee497b9ff9bee45164320a"));
+    assert(intel185_runtime_rate_driver_refused("1549122d12265faabedde9babd81146d23074e6d3e17962d2752d3afacf102b9"));
+    assert(intel185_runtime_rate_driver_refused("0dd5c3a3c20b06b5c8430d8f7bd5faf4fc70f6a884e1d3588a9e67106970844b"));
+    assert(intel185_runtime_rate_driver_refused("669630a96f72ec8e96b16de2930208bd06589a7b1f0fc027806e911e5f0cfd70"));
+    assert(intel185_runtime_rate_driver_refused("188ea4dfd19f5cc90cad9da90230ddbdfbce981dbadd71714bd1a9bc5eec9252"));
+    assert(intel185_runtime_rate_driver_refused("cf614c8fc01c3842eb9a1f3cba9802452264016d8f2bec8610d9fa50544d5069"));
+    assert(!intel_vaapi_rate_patch_identity("188ea4dfd19f5cc90cad9da90230ddbdfbce981dbadd71714bd1a9bc5eec9252",true,true,true));
+    assert(!intel185_runtime_rate_driver_refused(""));
+    assert(intel185_runtime_rate_driver_refused("079c1aad46d833d2011e05bfdc3206a53f01fe89688ff4e617cd2c354d198435"));
+    assert(!intel185_runtime_rate_driver_refused("14e1b7e60f4255cd0e2e49cb3654e9bf9015f5b5d9e9f48ee7ea6cb223b24b94"));
+    assert(intel185_open_gop_driver_version("14e1b7e60f4255cd0e2e49cb3654e9bf9015f5b5d9e9f48ee7ea6cb223b24b94")=="26.3.2");
+    assert(intel185_open_gop_driver_version("079c1aad46d833d2011e05bfdc3206a53f01fe89688ff4e617cd2c354d198435")=="26.3.2");
+    assert(intel185_open_gop_driver_version("1c14f27bfd5c4e98ef09772fb8017bf095dbd2d0d007a1e896149b3efacbe303")=="26.2.4");
+    assert(intel185_open_gop_driver_version("unknown").empty());
+    assert(intel_vaapi_driver_path_allowed("/opt/vibe-wsl-d3d12/lib64/libgallium-26.2.4.so"));
+    assert(intel_vaapi_driver_path_allowed("/opt/vibe-wsl-d3d12/lib64/libgallium-26.3.2.so"));
+    assert(!intel_vaapi_driver_path_allowed("/tmp/libgallium-26.3.2.so"));
+    assert(!intel_vaapi_driver_path_allowed("/opt/vibe-wsl-d3d12/lib64/libgallium-unknown.so"));
     for(const auto& prefix:std::vector<std::string>{"","yadif=deint=interlaced,"}){
         const std::string original=prefix+"format=nv12,hwupload,scale_vaapi=w=%w%:h=%h%";
         auto unchanged=original;assert(!wsl_vaapi_software_resize(unchanged,false)&&unchanged==original);
@@ -16,6 +36,39 @@ int main(int argc,char** argv){
     }
     std::vector<std::string> vaapi{"-i","source.ts","-c:v","h264_vaapi","-bf","0","-f","mpegts","-"};
     const auto original_vaapi=vaapi;
+    auto web_rate=original_vaapi;
+    web_rate.insert(web_rate.end(),{"-map","0:v:0","-c:v","copy","-f","mpegts","pipe:1"});
+    const auto original_web=web_rate;
+    assert(!apply_intel185_software_rate_profile(web_rate,false)&&web_rate==original_web);
+    assert(apply_intel185_software_rate_profile(web_rate,true));
+    assert(get_output_opt_value(web_rate,{"-sei"})=="-a53_cc" && get_opt_value(web_rate,{"-filter_threads"})=="1");
+    assert(web_rate.size()==original_web.size()+4);
+    assert(std::equal(original_web.end()-8,original_web.end(),web_rate.end()-8));
+    const auto prepared_web=web_rate;
+    assert(apply_intel185_software_rate_profile(web_rate,true)&&web_rate==prepared_web);
+    for(const auto& option:std::vector<std::pair<std::string,std::string>>{{"-sei","+a53_cc"},{"-filter_threads","4"},{"-bf","2"},{"-c:v","h264_qsv"}}){
+        auto incompatible=original_vaapi;set_output_opt(incompatible,{option.first},option.first,option.second);
+        const auto saved=incompatible;
+        assert(!apply_intel185_software_rate_profile(incompatible,true)&&incompatible==saved);
+    }
+    auto gpu_decode=original_vaapi;gpu_decode.insert(gpu_decode.begin(),{"-hwaccel","vaapi"});
+    const auto saved_gpu=gpu_decode;
+    assert(!apply_intel185_software_rate_profile(gpu_decode,true)&&gpu_decode==saved_gpu);
+    std::vector<std::string> intel_graph{"-hwaccel","vaapi","-hwaccel_output_format","vaapi","-i","source.ts","-vf","deinterlace_vaapi,ccrepack","-c:v","h264_vaapi","-f","mpegts","-"};
+    const auto untouched_graph=intel_graph;
+    assert(!apply_intel_wsl_vaapi_filter_guard(intel_graph,false)&&intel_graph==untouched_graph);
+    assert(apply_intel_wsl_vaapi_filter_guard(intel_graph,true));
+    assert(get_opt_value(intel_graph,{"-filter_threads"})=="1");
+    assert(get_output_opt_value(intel_graph,{"-vf"})=="deinterlace_vaapi,ccrepack");
+    assert(!apply_intel_wsl_vaapi_filter_guard(intel_graph,true));
+    for(const auto& codec:std::vector<std::string>{"copy","hevc_vaapi","h264_qsv","h264_nvenc","libx264"}){
+        auto other=untouched_graph;set_output_opt(other,{"-c:v"},"-c:v",codec);const auto before=other;
+        assert(!apply_intel_wsl_vaapi_filter_guard(other,true)&&other==before);
+    }
+    auto explicit_graph=untouched_graph;explicit_graph.insert(explicit_graph.begin(),{"-filter_threads","4"});
+    assert(!apply_intel_wsl_vaapi_filter_guard(explicit_graph,true)&&get_opt_value(explicit_graph,{"-filter_threads"})=="4");
+    auto software_frames=untouched_graph;remove_opt_value(software_frames,{"-hwaccel_output_format"});
+    assert(!apply_intel_wsl_vaapi_filter_guard(software_frames,true));
     assert(!apply_wsl_vaapi_reference_guard(vaapi,false)&&vaapi==original_vaapi);
     assert(apply_wsl_vaapi_reference_guard(vaapi,true));
     assert(get_output_opt_value(vaapi,{"-refs"}).value_or("")=="1");
@@ -172,6 +225,20 @@ int main(int argc,char** argv){
     assert(!vaapi_rate_profile_qualified(false,"Mesa Gallium driver 26.2.4-1ubuntu1~26.04.1 for D3D12 (AMD Radeon RX 5500)."));
     assert(!vaapi_rate_profile_qualified(true,"Mesa Gallium driver 26.2.5-1 for D3D12 (AMD Radeon RX 5500)."));
     assert(!vaapi_rate_profile_qualified(true,"Mesa Gallium driver 26.2.4-1 for D3D12 (NVIDIA RTX 2060)."));
+    for(const auto& card:{"Intel(R) UHD Graphics 770","Intel(R) Arc(TM) A750 Graphics"}) {
+        const auto profile=std::string("Mesa Gallium driver 26.2.4 for D3D12 (")+card+").";
+        assert(!vaapi_rate_profile_qualified(true,profile));
+        assert(vaapi_rate_profile_qualified(true,profile,true));
+        assert(!vaapi_rate_profile_qualified(false,profile,true));
+    }
+    assert(!vaapi_rate_profile_qualified(true,"Mesa Gallium driver 26.2.4-1 for D3D12 (Intel(R) Arc(TM) A770 Graphics).",true));
+    assert(!vaapi_rate_profile_qualified(true,"Mesa Gallium driver 26.2.5-1 for D3D12 (Intel(R) UHD Graphics 770).",true));
+    const std::string intel_digest="127a643e020a0f9bcbfd42f868d9d7cd4c3199af44ee497b9ff9bee45164320a";
+    assert(intel_vaapi_rate_patch_identity(intel_digest,true,true,true));
+    assert(!intel_vaapi_rate_patch_identity("unqualified-library",true,true,true));
+    assert(!intel_vaapi_rate_patch_identity(intel_digest,false,true,true));
+    assert(!intel_vaapi_rate_patch_identity(intel_digest,true,false,true));
+    assert(!intel_vaapi_rate_patch_identity(intel_digest,true,true,false));
     const std::string native_rx="Mesa Gallium driver 26.2.4-1ubuntu1~26.04.1 for AMD Radeon RX 5500 (radeonsi, navi14, ACO, DRM 3.64, 7.0.0-44-generic).";
     assert(vaapi_rate_profile_qualified(false,native_rx));
     assert(!vaapi_rate_profile_qualified(true,native_rx));
@@ -190,5 +257,13 @@ int main(int argc,char** argv){
     const auto key1=vaapi_rate_cache_file(root/"fake-engine");
     {std::ofstream marker(root/"ffmpeg.real.ini");marker<<"hardware=changed";}
     assert(vaapi_rate_cache_file(root/"fake-engine")!=key1);
+#ifndef _WIN32
+    for(const auto& flag:{"D3D12_MPEG2_EXPERIMENTAL","D3D12_VIDEO_ENCODE_SINGLE_LIST","D3D12_CQP_INITIAL_STATE","D3D12_H264_CBR_CHANGE_AT_IDR"}) {
+        const char* original=std::getenv(flag);const std::string saved=original?original:"";const bool present=original;
+        unsetenv(flag);const auto before=vaapi_rate_cache_file(root/"fake-engine");
+        setenv(flag,"1",1);assert(vaapi_rate_cache_file(root/"fake-engine")!=before);
+        if(present)setenv(flag,saved.c_str(),1);else unsetenv(flag);
+    }
+#endif
     std::cout<<"PASS generation custody, duplicate/stale, bounds, qualified native+progress ACK, ambiguous timeout hold\n";
 }

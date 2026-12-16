@@ -6,7 +6,7 @@ from pathlib import Path
 root=Path(__file__).resolve().parents[3]
 with tempfile.TemporaryDirectory(prefix='vibe-encoder-policy-') as scratch:
     work=Path(scratch)
-    shutil.copy2(root/'output/linux-x64/ffmpeg_MIM',work/'ffmpeg_MIM')
+    shutil.copy2(root/'../../workspace/opensagetv-vibe-ffmpeg-mim/output/linux-x64/ffmpeg_MIM',work/'ffmpeg_MIM')
     # Force a deterministic CPU-only capability set on any physical builder.
     real=work/'ffmpeg.real'
     real.write_text('#!/bin/sh\ncase "$*" in *-encoders*) echo " V..... libx264";; *-hwaccels*) echo "Hardware acceleration methods:";; *-version*) echo "ffmpeg test";; esac\n')

@@ -10,7 +10,7 @@ import tempfile
 import time
 
 ROOT=Path(__file__).resolve().parents[3]
-BINARY=Path(os.environ.get('MIM_PROBE_TEST_BINARY',str(ROOT/'output/linux-x64/ffmpeg_MIM')))
+BINARY=Path(os.environ.get('MIM_PROBE_TEST_BINARY',str(ROOT/'../../workspace/opensagetv-vibe-ffmpeg-mim/output/linux-x64/ffmpeg_MIM')))
 CHILD='''#!/usr/bin/env python3
 import json,os,signal,subprocess,sys,time
 from pathlib import Path

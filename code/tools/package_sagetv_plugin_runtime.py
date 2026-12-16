@@ -56,12 +56,13 @@ def main() -> int:
     parser.add_argument("--target", required=True, choices=["linux-x64", "windows-x64"])
     parser.add_argument("--version", required=True)
     parser.add_argument("--repo", default=".")
-    parser.add_argument("--output-dir", default="output/plugin")
+    parser.add_argument("--output-dir", default=None)
     args = parser.parse_args()
 
     repo = Path(args.repo).resolve()
-    built = repo / "output" / args.target
-    output = (repo / args.output_dir).resolve()
+    data = repo.parent.parent / 'workspace/opensagetv-vibe-ffmpeg-mim/output'
+    built = data / args.target
+    output = (repo / args.output_dir).resolve() if args.output_dir else data / 'plugin'
     output.mkdir(parents=True, exist_ok=True)
     default_ini = require(repo / "ffmpeg.real.ini")
 

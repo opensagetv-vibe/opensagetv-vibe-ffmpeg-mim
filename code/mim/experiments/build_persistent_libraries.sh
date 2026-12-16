@@ -6,7 +6,7 @@ source "$ROOT/settings.ini"
 test "${SAGETV_FFMPEG_TAG:?}" = "$FFMPEG_TAG"
 test "${SAGETV_FFMPEG_COMMIT:?}" = "$FFMPEG_COMMIT"
 test "$(cat /opt/sagetv/src/ffmpeg/RELEASE)" = "9.0.1"
-DEST="$ROOT/artifacts/active/MIM-SEEK-002/pinned-libs"
+DEST="$ROOT/../../artifacts/opensagetv-vibe-ffmpeg-mim/active/MIM-SEEK-002/pinned-libs"
 if test -e "$DEST"; then
   test "${1:-}" = --resume || { echo 'Existing build: use explicit --resume after inspection'; exit 2; }
   test ! -L "$DEST" && test -d "$DEST/build" && test -d "$DEST/prefix"

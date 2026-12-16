@@ -19,7 +19,7 @@ fi
 
 case "$TARGET_ID" in
   linux-x64)
-    OUT="$PROJECT/output/linux-x64"
+    OUT="$PROJECT/../../workspace/opensagetv-vibe-ffmpeg-mim/output/linux-x64"
     FFMPEG_BIN=ffmpeg
     FFPROBE_BIN=ffprobe
     REAL_NAME=ffmpeg.real
@@ -30,7 +30,7 @@ case "$TARGET_ID" in
     MIM_FLAGS=(-std=c++17 -O2 -pipe -pthread -static-libgcc -static-libstdc++ -s)
     ;;
   windows-x64)
-    OUT="$PROJECT/output/windows-x64"
+    OUT="$PROJECT/../../workspace/opensagetv-vibe-ffmpeg-mim/output/windows-x64"
     FFMPEG_BIN=ffmpeg.exe
     FFPROBE_BIN=ffprobe.exe
     REAL_NAME=ffmpeg.real.exe
@@ -41,9 +41,26 @@ case "$TARGET_ID" in
   *) echo "ERROR: unknown target '$TARGET_ID'" >&2; exit 2 ;;
 esac
 
+# An optional compatibility build tests the same patched engine against older
+# NVENC headers. It never replaces the normal build output or changes stock
+# SageTV FFmpeg. Select it only after a real driver/API probe, not by GPU model.
+COMPAT_VARIANT="${SAGETV_FFMPEG_COMPAT_VARIANT:-}"
+if [[ -n "$COMPAT_VARIANT" ]]; then
+  [[ "$TARGET_ID" == linux-x64 && "$COMPAT_VARIANT" == nv13 ]] || {
+    echo "ERROR: unsupported FFmpeg compatibility variant" >&2; exit 2;
+  }
+  COMPAT_HEADERS=/work/nv13hdr
+  grep -q '^#define NVENCAPI_MAJOR_VERSION 13' "$COMPAT_HEADERS/ffnvcodec/nvEncodeAPI.h"
+  grep -q '^#define NVENCAPI_MINOR_VERSION 0' "$COMPAT_HEADERS/ffnvcodec/nvEncodeAPI.h"
+  OUT="$PROJECT/../../workspace/opensagetv-vibe-ffmpeg-mim/output/linux-x64-nv13"
+  # The target image injects /opt/ffbuild/include in base CFLAGS. Prepending
+  # here is essential; --extra-cflags alone would be searched too late.
+  CFLAGS="-I$COMPAT_HEADERS ${CFLAGS:-}"
+fi
+
 rm -rf "$OUT"
 mkdir -p "$OUT"
-WORK="/work/$TARGET_ID"
+WORK="/work/$TARGET_ID${COMPAT_VARIANT:+-$COMPAT_VARIANT}"
 SRC="$WORK/ffmpeg"
 PREFIX="$WORK/prefix"
 rm -rf "$WORK"
@@ -66,6 +83,15 @@ python3 "$PROJECT/code/tools/apply_vaapi_runtime_rate.py" "$SRC"
 cd "$SRC"
 cc_command="${CC:-cc}"
 cxx_command="${CXX:-c++}"
+if [[ "$COMPAT_VARIANT" == nv13 ]]; then
+  # Fail before a long build if the packaged header still shadows the override.
+  # Intentional word splitting matches configure's CFLAGS tokenization.
+  # shellcheck disable=SC2086
+  printf '#include <ffnvcodec/nvEncodeAPI.h>\n' | "$cc_command" $CFLAGS -E -dM -x c - | \
+    grep -q '^#define NVENCAPI_MINOR_VERSION 0$' || {
+      echo "ERROR: NVENC 13.0 compatibility header is not first" >&2; exit 1;
+    }
+fi
 cc_args=("$cc_command")
 cxx_args=("$cxx_command")
 if command -v ccache >/dev/null 2>&1; then
@@ -92,7 +118,7 @@ echo "================================================================"
   --prefix="$PREFIX" \
   --pkg-config-flags="--static" \
   ${FFBUILD_TARGET_FLAGS:-} ${FF_CONFIGURE:-} \
-  --extra-cflags="${FF_CFLAGS:-${CFLAGS:-}}" \
+  --extra-cflags="${COMPAT_VARIANT:+-I$COMPAT_HEADERS }${FF_CFLAGS:-${CFLAGS:-}}" \
   --extra-cxxflags="${FF_CXXFLAGS:-${CXXFLAGS:-${CFLAGS:-}}}" \
   --extra-libs="${FF_LIBS:-}" \
   --extra-ldflags="${FF_LDFLAGS:-${LDFLAGS:-}}" \
@@ -154,6 +180,7 @@ fi
   echo "target=$TARGET_ID"
   echo "ffmpeg_tag=$FFMPEG_TAG"
   echo "ffmpeg_commit=$FFMPEG_COMMIT"
+  echo "compat_variant=${COMPAT_VARIANT:-none}"
   echo "cc=${CC:-}"
   echo "cxx=${CXX:-}"
   echo

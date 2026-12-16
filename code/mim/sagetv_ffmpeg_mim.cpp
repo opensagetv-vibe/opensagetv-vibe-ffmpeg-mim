@@ -43,7 +43,7 @@ static_assert(sizeof(void*) == 8, "SageTV FFmpeg MIM supports Windows x64 only."
 
 namespace fs = std::filesystem;
 
-static constexpr const char* MIM_VERSION = "0.4.40";
+static constexpr const char* MIM_VERSION = "0.4.44";
 
 // Windows NVENC is independently qualified; do not accidentally enable the
 // still-unqualified Windows QSV reset path when sharing the existing protocol.
@@ -480,7 +480,7 @@ static void release_caption_side_channel(const CaptionSideChannelSlot& slot, Log
 
 static void append_caption_side_channel_output(std::vector<std::string>& args,
         const Ini& ini, const CaptionSideChannelSlot& slot,
-        const std::string& output_preroll="") {
+        const std::string& output_preroll="",const std::string& output_limit="") {
     if(!slot.claimed()) return;
     const auto packet_size=std::max<long long>(188,std::min<long long>(65507,
         ini.get_ll("caption_side_channel","udp_packet_size",1316)));
@@ -490,6 +490,7 @@ static void append_caption_side_channel_output(std::vector<std::string>& args,
         "?pkt_size="+std::to_string(packet_size)+"&buffer_size="+
         std::to_string(buffer_size)+"&connect=0";
     if(!output_preroll.empty())args.insert(args.end(),{"-ss",output_preroll});
+    if(!output_limit.empty())args.insert(args.end(),{"-t",output_limit});
     const std::vector<std::string> output={"-map","0:v:0?","-c:v","copy","-an",
         "-sn","-dn","-f","mpegts",destination};
     args.insert(args.end(),output.begin(),output.end());
@@ -821,6 +822,111 @@ static bool prepare_active_ts_seek(std::vector<std::string>& a,
     return true;
 }
 
+// Stop at the previous video PES while looking for the program table
+// before this random-access packet, so the byte seek opens the chosen GOP.
+static std::optional<long long> direct_copy_table_offset(const fs::path& input,long long position) {
+    constexpr long long packet_size=188;
+    if(position<packet_size||position%packet_size!=0)return std::nullopt;
+    std::ifstream file(input,std::ios::binary);
+    unsigned char packet[packet_size]{};
+    auto read_packet=[&](long long offset) {
+        file.seekg(offset);
+        return bool(file.read(reinterpret_cast<char*>(packet),packet_size))&&packet[0]==0x47;
+    };
+    if(!read_packet(position)||!(packet[1]&0x40)||!(packet[3]&0x20)||
+       packet[4]==0||!(packet[5]&0x40))return std::nullopt;
+    const auto video_pid=((packet[1]&0x1f)<<8)|packet[2];
+    const auto lower=std::max(0LL,position-packet_size*512);
+    for(auto pos=position-packet_size;pos>=lower;pos-=packet_size) {
+        if(!read_packet(pos))return std::nullopt;
+        const auto pid=((packet[1]&0x1f)<<8)|packet[2];
+        if((packet[1]&0x40)&&pid==video_pid)return std::nullopt;
+        if((packet[1]&0x40)&&pid==0)return pos;
+    }
+    return std::nullopt;
+}
+
+// Direct Copy cannot make a new keyframe at the requested timestamp. Start
+// from the first clean later keyframe and discard audio packets before it.
+static void align_direct_copy_seek(std::vector<std::string>& args,
+        const std::optional<fs::path>& input,const fs::path& ffprobe,Logger& log) {
+    if(!input || !likely_mpegts(*input) || !native_file_exists(*input) ||
+       !native_file_exists(ffprobe) || std::count(args.begin(),args.end(),"-i")!=1 ||
+       std::count(args.begin(),args.end(),"-f")!=1 ||
+       std::count(args.begin(),args.end(),"-ss")!=1 ||
+       get_output_opt_value(args,{"-c:v","-vcodec"})!="copy" ||
+       get_output_opt_value(args,{"-c:a","-acodec"})!="copy" ||
+       find_opt(args,{"-copyts","-start_at_zero","-skip_initial_bytes","-itsoffset","-itsscale",
+                      "-seek_timestamp","-sseof","-to","-bsf:a","-absf","-bsf"}))return;
+    const auto mux=get_output_opt_value(args,{"-f"});
+    if(mux!="mpegts" && (mux!="segment" ||
+       get_output_opt_value(args,{"-segment_format"})!="mpegts" ||
+       get_output_opt_value(args,{"-segment_list_type"})!="m3u8"))return;
+
+    // Only the Direct profile that maps the first video stream can use v:0's anchor.
+    bool map_first_video=false;
+    for(auto map=find_opt(args,{"-map"}); map && *map+1<args.size();
+        map=find_opt(args,{"-map"},*map+2)) {
+        const auto& value=args[*map+1];
+        if(value=="0:v:0" || value=="0:v:0?")map_first_video=true;
+        else if(value!="0:a?" && value!="0:a:0" && value!="0:a:0?" && value!="0:s?")return;
+    }
+    if(!map_first_video)return;
+
+    const auto ip=find_opt(args,{"-i"}),seek=find_opt(args,{"-ss"});
+    if(!ip || !seek || *seek+1>=*ip)return;
+    const auto requested=active_ts_seek::number(args[*seek+1]);
+    if(!requested||*requested<=0)return;
+
+    auto probe=[&](std::vector<std::string> options) {
+        options.insert(options.begin(),{"--signal=KILL","4s",ffprobe.string(),"-v","error","-select_streams","v:0"});
+        options.insert(options.end(),{"-of","compact=p=0:nk=0",input->string()});
+        return run_capture("/usr/bin/timeout",options,5000);
+    };
+    const auto info=probe({"-show_entries","stream=codec_name:format=start_time"});
+    const auto origin=active_ts_seek::start_time(info.second);
+    if(info.first||!origin||info.second.find("codec_name=h264")==std::string::npos)return;
+    const double target=*origin+*requested;
+    const auto interval=*requested<2?std::string("%+#240"):format_seconds(target-2)+"%+#240";
+    const auto span=probe({"-read_intervals",interval,"-show_entries","packet=pts_time,pos,flags"});
+    if(span.first)return;
+    std::optional<double> key_pts;
+    long long key_pos=0;
+    std::istringstream lines(span.second);
+    for(std::string line;std::getline(lines,line);) {
+        const auto fields=active_ts_seek::fields(line);
+        const auto pts=fields.find("pts_time"),pos=fields.find("pos"),flags=fields.find("flags");
+        if(pts==fields.end()||pos==fields.end()||flags==fields.end()||
+           flags->second.find('K')==std::string::npos)continue;
+        const auto time=active_ts_seek::number(pts->second);
+        if(!time||*time<target||*time>target+3||(key_pts&&*time>=*key_pts))continue;
+        const auto position=parse_ll(pos->second,-1);
+        if(position<0)continue;
+        key_pts=time;
+        key_pos=position;
+    }
+    if(!key_pts)return;
+    const auto offset=direct_copy_table_offset(*input,key_pos);
+    if(!offset)return;
+    const auto fragment=probe({"-skip_initial_bytes",std::to_string(*offset),"-read_intervals","%+#1",
+        "-show_entries","packet=pts_time,flags"});
+    if(fragment.first)return;
+    const auto first=active_ts_seek::fields(fragment.second.substr(0,fragment.second.find('\n')));
+    const auto pts=first.find("pts_time"),flags=first.find("flags");
+    if(pts==first.end()||flags==first.end()||flags->second.find('K')==std::string::npos)return;
+    const auto verified=active_ts_seek::number(pts->second);
+    if(!verified||std::abs(*verified-*key_pts)>.001)return;
+    remove_input_opt_value(args,{"-ss"});
+    set_input_opt(args,{"-skip_initial_bytes"},"-skip_initial_bytes",std::to_string(*offset));
+    // Keep the source clock during demux, then zero it at the verified key.
+    // Negative audio PTS is preroll. The zero origin also keeps HLS durations relative.
+    set_input_opt(args,{"-itsoffset"},"-itsoffset","-"+pts->second);
+    args.insert(args.begin(),"-copyts");
+    set_output_opt(args,{"-bsf:a"},"-bsf:a","noise=amount=0:drop='lt(pts,0)'");
+    log.log("Direct Copy seek: aligned audio to verified H.264 keyframe at ",pts->second,
+            " byte offset=",*offset);
+}
+
 static void add_completed_mpegts_seek_preroll(std::vector<std::string>& a,
                                                const Ini& ini,
                                                const std::optional<fs::path>& input,
@@ -1012,13 +1118,170 @@ static bool wsl_d3d12_vaapi_host() {
 }
 // Qualification is deliberately narrower than VAAPI availability. Do not
 // advertise untested drivers/cards or change opt-in defaults.
-static bool vaapi_rate_profile_qualified(bool wsl,const std::string& driver) {
+static bool vaapi_rate_profile_qualified(bool wsl,const std::string& driver,bool intel_idr_proof=false) {
+    if(wsl&&intel_idr_proof&&
+       (driver.find("Mesa Gallium driver 26.2.4 for D3D12 (Intel(R) UHD Graphics 770).")!=std::string::npos ||
+        driver.find("Mesa Gallium driver 26.2.4 for D3D12 (Intel(R) Arc(TM) A750 Graphics).")!=std::string::npos))return true;
     if(driver.find("Mesa Gallium driver 26.2.4-")==std::string::npos)return false;
     if(wsl)return driver.find("for D3D12 (AMD Radeon RX 5500)")!=std::string::npos;
     // Native225: actual 6006/2018/5975 kbps, same PID/start and clean decode.
     // Other native cards/drivers/kernels remain fixed/switching fallback.
     return driver.find("for AMD Radeon RX 5500 (radeonsi, navi14,")!=std::string::npos&&
            driver.find("DRM 3.64, 7.0.0-44-generic)")!=std::string::npos;
+}
+static bool intel_vaapi_rate_patch_identity(const std::string& digest,bool single_list,bool cqp_init,bool idr) {
+    // STOCK-019's exact nine-patch release library: ordinary-GOP 6/2/6 Mbps,
+    // unchanged PID/start, continuous clocks and full strict decode on both
+    // Intel185 adapters. An encoder list or environment flag is not proof.
+    return single_list&&cqp_init&&idr&&
+        digest=="127a643e020a0f9bcbfd42f868d9d7cd4c3199af44ee497b9ff9bee45164320a";
+}
+static bool intel_vaapi_opt_in(const char* key) {
+    const char* value=std::getenv(key);
+    return value&&std::string(value)=="1";
+}
+static bool intel_vaapi_driver_path_allowed(const fs::path& driver) {
+    return driver==fs::path("/opt/vibe-wsl-d3d12/lib64/libgallium-26.2.4.so") ||
+           driver==fs::path("/opt/vibe-wsl-d3d12/lib64/libgallium-26.3.2.so");
+}
+static std::string intel_vaapi_driver_digest() {
+#ifndef _WIN32
+    static const auto digest=[]() -> std::string {
+        const char* paths=std::getenv("LIBVA_DRIVERS_PATH");if(!paths)return "";
+        std::error_code ec;
+        const auto driver=fs::canonical(fs::path(paths)/"d3d12_drv_video.so",ec);
+        if(ec||!intel_vaapi_driver_path_allowed(driver)||!fs::is_regular_file(driver,ec)||ec)return "";
+        const auto result=run_capture("/usr/bin/sha256sum",{driver.string()},5000);
+        std::istringstream parsed(result.second);std::string digest;parsed>>digest;
+        return result.first==0?digest:"";
+    }();
+    return digest;
+#else
+    return "";
+#endif
+}
+static bool intel_vaapi_rate_driver_verified() {
+    if(!intel_vaapi_opt_in("D3D12_VIDEO_ENCODE_SINGLE_LIST") || !intel_vaapi_opt_in("D3D12_CQP_INITIAL_STATE") ||
+       !intel_vaapi_opt_in("D3D12_H264_CBR_CHANGE_AT_IDR"))return false;
+    return intel_vaapi_rate_patch_identity(intel_vaapi_driver_digest(),true,true,true);
+}
+static std::string intel185_open_gop_driver_version(const std::string& digest) {
+    if(digest=="14e1b7e60f4255cd0e2e49cb3654e9bf9015f5b5d9e9f48ee7ea6cb223b24b94" ||
+       digest=="079c1aad46d833d2011e05bfdc3206a53f01fe89688ff4e617cd2c354d198435")return "26.3.2";
+    if(digest=="1c14f27bfd5c4e98ef09772fb8017bf095dbd2d0d007a1e896149b3efacbe303" ||
+       digest=="bfb98de64d338bb83cc6e6b0ed4028bd106c599c459207aca0e61080131c0887" ||
+       digest=="1549122d12265faabedde9babd81146d23074e6d3e17962d2752d3afacf102b9" ||
+       digest=="0dd5c3a3c20b06b5c8430d8f7bd5faf4fc70f6a884e1d3588a9e67106970844b" ||
+       digest=="669630a96f72ec8e96b16de2930208bd06589a7b1f0fc027806e911e5f0cfd70" ||
+       digest=="188ea4dfd19f5cc90cad9da90230ddbdfbce981dbadd71714bd1a9bc5eec9252" ||
+       digest=="cf614c8fc01c3842eb9a1f3cba9802452264016d8f2bec8610d9fa50544d5069")return "26.2.4";
+    return "";
+}
+static bool intel185_open_gop_driver() {
+    return wsl_d3d12_vaapi_host()&&!intel185_open_gop_driver_version(intel_vaapi_driver_digest()).empty();
+}
+static bool intel185_runtime_rate_driver_refused(const std::string& digest) {
+    // The first candidate asserted at startup. The RBSP-only correction
+    // passed startup/rate but exited139 on an ordinary installed seek.
+    // Later fence/cleanup-only candidates also failed ordinary EOF.
+    // The codec-lifetime candidate passed Non-Pro but failed a Web seek.
+    // The shutdown-drain candidate passed Web and Non-Pro90s but failed
+    // ordinary Non-Pro60s startup. None is a qualified runtime-rate profile.
+    // Upload-fence capture also failed ordinary startup; later passing runs
+    // do not erase that failure or qualify its positive capability cache.
+    // Mesa 26.3.2 also crashed in ordinary Non-Pro after the 30-second seek:
+    // its exact core reaches Intel's WSL UMD from d3d12_video_encoder_flush.
+    // These builds may not inherit a positive cache or standalone qualification.
+    return digest=="1c14f27bfd5c4e98ef09772fb8017bf095dbd2d0d007a1e896149b3efacbe303" ||
+           digest=="bfb98de64d338bb83cc6e6b0ed4028bd106c599c459207aca0e61080131c0887" ||
+           digest=="1549122d12265faabedde9babd81146d23074e6d3e17962d2752d3afacf102b9" ||
+           digest=="0dd5c3a3c20b06b5c8430d8f7bd5faf4fc70f6a884e1d3588a9e67106970844b" ||
+           digest=="669630a96f72ec8e96b16de2930208bd06589a7b1f0fc027806e911e5f0cfd70" ||
+           digest=="188ea4dfd19f5cc90cad9da90230ddbdfbce981dbadd71714bd1a9bc5eec9252" ||
+           digest=="cf614c8fc01c3842eb9a1f3cba9802452264016d8f2bec8610d9fa50544d5069" ||
+           digest=="079c1aad46d833d2011e05bfdc3206a53f01fe89688ff4e617cd2c354d198435";
+}
+static bool mesa_d3d12_completed_eof_host() {
+    // The guard changes only a completed-file HLS input/output boundary. It
+    // does not assert that a particular GPU can decode or encode the source:
+    // those stages retain their real encoder/stream preflight and fallback.
+    // Match the WSL D3D12 VAAPI environment, never a server address, adapter
+    // name or one trial driver's digest. Legacy INI key stays as an opt-out.
+    return wsl_d3d12_vaapi_host();
+}
+
+// Exact completed source only. The container duration includes the final
+// presentation interval; subtract one source frame before bounding both
+// outputs. The explicit loop keeps the WSL VAAPI encoder away from the
+// driver EOF transition, while -t prevents any replay entering the playlist.
+static std::optional<std::string> completed_eof_output_limit(
+        const fs::path& ffprobe,const fs::path& source,
+        const std::vector<std::string>& args,Logger& log,double safety_seconds=0.0) {
+    if(!native_file_exists(ffprobe)||!native_file_exists(source)||
+       std::count(args.begin(),args.end(),"-i")!=1||
+       find_opt(args,{"-stream_loop","-t","-to","-sseof"}))return std::nullopt;
+    double seek=0;
+    if(auto value=get_opt_value(args,{"-ss"})) {
+        auto parsed=active_ts_seek::number(*value);
+        if(!parsed||*parsed<0)return std::nullopt;
+        seek=*parsed;
+    }
+    const auto before=file_stamp(source);
+    auto probe=run_capture(ffprobe,{"-v","error","-select_streams","v:0",
+        "-show_entries","format=duration:stream=avg_frame_rate",
+        "-of","default=noprint_wrappers=1",source.string()},5000);
+    if(probe.first!=0||before!=file_stamp(source))return std::nullopt;
+    std::optional<double> duration,frame_rate;
+    std::istringstream lines(probe.second);
+    for(std::string line;std::getline(lines,line);) {
+        const auto equal=line.find('=');if(equal==std::string::npos)continue;
+        const auto key=trim(line.substr(0,equal)),value=trim(line.substr(equal+1));
+        if(key=="duration")duration=active_ts_seek::number(value);
+        else if(key=="avg_frame_rate") {
+            const auto slash=value.find('/');
+            auto numerator=active_ts_seek::number(value.substr(0,slash));
+            auto denominator=slash==std::string::npos?std::optional<double>(1):
+                active_ts_seek::number(value.substr(slash+1));
+            if(numerator&&denominator&&*denominator>0)frame_rate=*numerator / *denominator;
+        }
+    }
+    if(!duration||!frame_rate||*duration<=0||*duration>14*86400||
+       *frame_rate<20||*frame_rate>120)return std::nullopt;
+    const auto remaining=*duration-seek-1.0 / *frame_rate-safety_seconds;
+    if(remaining<0.5)return std::nullopt;
+    const auto limit=format_seconds(remaining);
+    log.log("compat: completed Intel WSL EOF loop bounded source=",source.string(),
+            " seek=",format_seconds(seek)," output_seconds=",limit);
+    return limit;
+}
+static bool apply_intel185_software_rate_profile(std::vector<std::string>& args,bool qualified_host) {
+    if(!qualified_host || get_output_opt_value(args,{"-c:v","-vcodec","-codec:v"}).value_or("")!="h264_vaapi" ||
+       has_flag(args,"-hwaccel") || get_output_opt_value(args,{"-bf"}).value_or("0")!="0")return false;
+    const auto sei=get_output_opt_value(args,{"-sei"});
+    const auto workers=get_opt_value(args,{"-filter_threads"});
+    // Match the qualified software-frame rate profile after exact driver,
+    // engine and opt-in checks. This does not repair the old Mesa reader;
+    // that driver remains refused before its cached capability is considered.
+    if((sei && *sei!="-a53_cc") || (workers && *workers!="1"))return false;
+    if(!sei)set_output_opt(args,{"-sei"},"-sei","-a53_cc");
+    if(!workers)args.insert(args.begin(),{"-filter_threads","1"});
+    return true;
+}
+static bool intel185_completed_gpu_rate_profile(const Ini& ini,
+        const std::vector<std::string>& args,bool active,bool completed_eof_requested) {
+    // An external same-PID high/low/recovery probe passed with MPEG-2 VAAPI
+    // decode, VPP, A/53 captions and H.264 VAAPI encode on this exact Mesa
+    // build. The Web client's hardware-decode profile may download frames for
+    // a selected software filter, so an omitted hwaccel_output_format is not
+    // software decoding. Broaden only its completed-file/EOF-bounded profile;
+    // retain ordinary playback and other hardware/driver restrictions.
+    return !active && completed_eof_requested &&
+        intel_vaapi_driver_digest()=="14e1b7e60f4255cd0e2e49cb3654e9bf9015f5b5d9e9f48ee7ea6cb223b24b94" &&
+        ini.get_bool("stdinctrl","intel185_completed_eof_loop",true) &&
+        get_opt_value(args,{"-hwaccel"})=="vaapi" &&
+        (!get_opt_value(args,{"-hwaccel_output_format"}) ||
+         get_opt_value(args,{"-hwaccel_output_format"})=="vaapi") &&
+        get_output_opt_value(args,{"-c:v","-vcodec","-codec:v"})=="h264_vaapi";
 }
 static fs::path vaapi_rate_ini_file(const fs::path& real) {
     const char* custom=std::getenv("SAGETV_FFMPEG_MIM_INI");
@@ -1038,12 +1301,15 @@ static std::string vaapi_rate_device(const fs::path& real) {
     return device;
 }
 static fs::path vaapi_rate_cache_file(const fs::path& real) {
-    std::string identity=real.string()+":"+file_stamp(real);
+    std::string identity="intel-idr-proof-v3:"+real.string()+":"+file_stamp(real);
     const auto ini=vaapi_rate_ini_file(real);
     identity+=":"+ini.string()+":"+file_stamp(ini)+":"+read_text_file("/proc/sys/kernel/random/boot_id");
-    for(const char* key:{"LIBVA_DRIVER_NAME","LIBVA_DRIVERS_PATH","MESA_D3D12_DEFAULT_ADAPTER_NAME"}){
+    for(const char* key:{"LIBVA_DRIVER_NAME","LIBVA_DRIVERS_PATH","MESA_D3D12_DEFAULT_ADAPTER_NAME",
+            "D3D12_MPEG2_EXPERIMENTAL","D3D12_VIDEO_ENCODE_SINGLE_LIST",
+            "D3D12_CQP_INITIAL_STATE","D3D12_H264_CBR_CHANGE_AT_IDR"}){
         const char* value=std::getenv(key);identity+=":"+std::string(key)+"="+(value?value:"");
     }
+    if(wsl_d3d12_vaapi_host())identity+=":"+intel_vaapi_driver_digest();
     for(const auto& file:{fs::path("/dev/dxg"),fs::path("/dev/dri/card0"),
             fs::path("/usr/lib/wsl/drivers"),fs::path("/usr/lib/x86_64-linux-gnu/dri/d3d12_drv_video.so")})
         identity+=":"+file.string()+":"+file_identity(file)+":"+file_stamp(file);
@@ -1062,8 +1328,27 @@ static bool vaapi_rate_cached(const fs::path& path) {
        !fs::is_regular_file(path,ec)||fs::file_size(path,ec)>8||ec)return false;
     return read_text_file(path)=="1\n";
 }
+static bool intel185_open_gop_rate_verified(const fs::path& real,const std::string& driver) {
+    const std::string version=intel185_open_gop_driver_version(intel_vaapi_driver_digest());
+    const bool arc=driver.find("Mesa Gallium driver "+version+" for D3D12 (Intel(R) Arc(TM) A750 Graphics).")!=std::string::npos;
+    const bool uhd=driver.find("Mesa Gallium driver "+version+" for D3D12 (Intel(R) UHD Graphics 770).")!=std::string::npos;
+    if((!arc&&!uhd) || !intel185_open_gop_driver() ||
+       !intel_vaapi_opt_in("D3D12_VIDEO_ENCODE_SINGLE_LIST") ||
+       !intel_vaapi_opt_in("D3D12_H264_CBR_CHANGE_AT_IDR") ||
+       intel_vaapi_opt_in("D3D12_CQP_INITIAL_STATE")!=uhd)return false;
+    Ini ini;if(!ini.load(vaapi_rate_ini_file(real)) ||
+        !ini.get_bool("stdinctrl",uhd?"intel185_uhd_open_gop_rate":"intel185_arc_open_gop_rate",false))return false;
+    const auto engine=run_capture("/usr/bin/sha256sum",{real.string()},8000);
+    std::istringstream parsed(engine.second);std::string digest;parsed>>digest;
+    return engine.first==0&&digest=="0e7015a6a975cc85906b129773d2220b4a791ceb8072b838f1344d3db516f077";
+}
 static bool engine_vaapi_rate_supported(const fs::path& real,Logger& log) {
     const bool wsl=wsl_d3d12_vaapi_host();
+    // STOCK-020: the staged Open-GOP driver failed ordinary installed startup
+    // before producing video. Refuse its runtime capability before consulting
+    // any standalone/pre-install positive cache. Fixed/switching playback and
+    // the previously qualified driver profiles remain independently available.
+    if(wsl && intel185_runtime_rate_driver_refused(intel_vaapi_driver_digest()))return false;
     const auto selected_device=vaapi_rate_device(real);
     if(selected_device.empty())return false;
     const auto proof=vaapi_rate_cache_file(real);
@@ -1077,7 +1362,10 @@ static bool engine_vaapi_rate_supported(const fs::path& real,Logger& log) {
     const auto device=run_capture(real,{"-hide_banner","-loglevel","verbose",
         "-init_hw_device","vaapi=rateprobe:"+selected_device,"-f","lavfi","-i",
         "color=black:size=320x180:rate=1","-frames:v","1","-f","null","-"},5000);
-    const bool qualified=device.first==0&&vaapi_rate_profile_qualified(wsl,device.second);
+    const bool qualified=device.first==0&&
+        (vaapi_rate_profile_qualified(wsl,device.second)||
+         (wsl&&vaapi_rate_profile_qualified(true,device.second,true)&&intel_vaapi_rate_driver_verified())||
+         intel185_open_gop_rate_verified(real,device.second));
     if(qualified){
         std::error_code ec;
         if(!fs::is_symlink(proof.parent_path(),ec)){
@@ -1100,6 +1388,20 @@ static bool apply_wsl_vaapi_reference_guard(std::vector<std::string>& args,bool 
     // encoder default. Only the independently decoded zero-B/one-reference
     // profile is qualified. Never alter explicit refs/B-frames or native Linux.
     set_output_opt(args,{"-refs"},"-refs","1");return true;
+}
+
+static bool apply_intel_wsl_vaapi_filter_guard(std::vector<std::string>& args,bool qualified_host) {
+    if(!qualified_host || get_output_opt_value(args,{"-c:v","-vcodec","-codec:v"}).value_or("")!="h264_vaapi" ||
+       get_opt_value(args,{"-hwaccel"}).value_or("")!="vaapi" ||
+       get_opt_value(args,{"-hwaccel_output_format"}).value_or("")!="vaapi" ||
+       get_opt_value(args,{"-filter_threads"}))return false;
+    // STOCK-020: implicit CPU filter-worker pools expose an Intel WSL
+    // decoder submission crash near EOF. Both exact cards complete6/6
+    // production-shape tail runs with one filter worker, including strict
+    // segment decode; the unmodified control still crashes. GPU decoding,
+    // VPP/encoding, captions, geometry and cadence are unchanged. Do not
+    // change explicit caller policy, native Linux/Windows or another vendor.
+    args.insert(args.begin(),{"-filter_threads","1"});return true;
 }
 
 static bool wsl_vaapi_software_resize(std::string& filter,bool qualified_default) {
@@ -1506,6 +1808,7 @@ static void print_mim_capabilities(const fs::path& executable_dir, const Ini& in
               <<",\"runtimeBitrateWindowsRevision\":"<<(platform.name=="windows-x64"?1:0)
               <<",\"runtimeBitrateAmfRevision\":"<<((platform.name=="windows-x64"&&real_present&&engine_amf_rate_supported(real,cache,log))?1:0)
               <<",\"runtimeBitrateVaapiRevision\":"<<((platform.name=="linux-x64"&&real_present&&engine_vaapi_rate_supported(real,log))?1:0)
+              <<",\"completedEofLoopRevision\":"<<(mesa_d3d12_completed_eof_host()?1:0)
               <<",\"pushWindowsRevision\":"<<(platform.name=="windows-x64"?1:0)
               <<",\"pushRuntimeRevision\":1,\"pushStartupRevision\":"<<((platform.name=="linux-x64"||platform.name=="windows-x64")?1:0)<<",\"pushFastStopRevision\":"<<((platform.name=="linux-x64"||platform.name=="windows-x64")?1:0)<<",\"pushAudioSelectionRevision\":"<<((platform.name=="linux-x64"||platform.name=="windows-x64")?1:0)<<",\"pushCaptionWaitRevision\":1,\"encoderPolicyRevision\":1,\"hardwareBackendRevision\":1,\"backends\":{";
     for(size_t index=0;index<states.size();++index) {
@@ -1789,7 +2092,13 @@ static int print_mim_hardware_test(const fs::path& executable_dir, const Ini& in
             append_args(filter,{"-vf",hardware_filter+",hwdownload,format=nv12","-f","null","-"});
             test.filter=run_hardware_test_stage(real,filter,temp,executable_dir,stage_timeout);
             auto pipeline=base;
-            append_args(pipeline,{"-vf",hardware_filter,"-c:v",encoder,"-f","null","-"});
+            append_args(pipeline,{"-vf",hardware_filter,"-c:v",encoder});
+            // WSL D3D12 VA-API can assert when the diagnostic leaves H.264
+            // rate control implicit. Production transcodes specify a bitrate;
+            // make this short synthetic test exercise the same encoder mode.
+            if(backend=="vaapi" && wsl_d3d12_vaapi_host())
+                append_args(pipeline,{"-b:v","2500k"});
+            append_args(pipeline,{"-f","null","-"});
             test.pipeline=run_hardware_test_stage(real,pipeline,temp,executable_dir,stage_timeout);
 
             // Prove a single FFmpeg job can keep the primary path fully on the
@@ -1799,8 +2108,10 @@ static int print_mim_hardware_test(const fs::path& executable_dir, const Ini& in
             // video PID to old MiniClient sessions.
             const fs::path caption_copy=temp/(backend+"-caption-copy.ts");
             auto combined=base;
-            append_args(combined,{"-map","0:v:0","-vf",hardware_filter,"-c:v",encoder,
-                                  "-f","null","-",
+            append_args(combined,{"-map","0:v:0","-vf",hardware_filter,"-c:v",encoder});
+            if(backend=="vaapi" && wsl_d3d12_vaapi_host())
+                append_args(combined,{"-b:v","2500k"});
+            append_args(combined,{"-f","null","-",
                                   "-map","0:v:0","-frames:v","12","-an","-sn","-dn",
                                   "-c:v","copy","-f","mpegts","-y",caption_copy.string()});
             test.caption_side_channel=run_hardware_test_stage(real,combined,temp,executable_dir,
@@ -1824,7 +2135,10 @@ static int print_mim_hardware_test(const fs::path& executable_dir, const Ini& in
             append_args(encode,{"-init_hw_device","qsv=hw,child_device="+render_device,"-filter_hw_device","hw"});
         append_args(encode,{"-f","lavfi","-i","color=black:size=320x180:rate=25","-frames:v","12","-an"});
         if(backend=="vaapi" || backend=="d3d12va") append_args(encode,{"-vf","format=nv12,hwupload"});
-        append_args(encode,{"-c:v",encoder,"-f","null","-"});
+        append_args(encode,{"-c:v",encoder});
+        if(backend=="vaapi" && wsl_d3d12_vaapi_host())
+            append_args(encode,{"-b:v","2500k"});
+        append_args(encode,{"-f","null","-"});
         test.encode=run_hardware_test_stage(real,encode,temp,executable_dir,stage_timeout);
 
         if(backend=="qsv" && platform.name=="windows-x64") {
@@ -2015,7 +2329,8 @@ static std::vector<std::string> rewrite_args(const Ini& ini, const PlatformInfo&
                                               const std::vector<std::string>& original, Logger& log,
                                               bool& stdinctrl, bool& active, std::optional<fs::path>& input,
                                               std::string& backend, bool caption_tap_ready=false,
-                                              bool negotiated_windows_push=false) {
+                                              bool negotiated_windows_push=false,
+                                              bool completed_eof_requested=false) {
     std::vector<std::string> a=original;
     const bool runtime_rate_requested=has_flag(a,"-sagetvruntimebitrate");
     remove_flag(a,"-sagetvruntimebitrate");
@@ -2188,7 +2503,12 @@ static std::vector<std::string> rewrite_args(const Ini& ini, const PlatformInfo&
         if(runtime_rate_requested && native_codec && native_rate_capability(p.name,*native_codec,real,exe_dir/"cache/capabilities",log)
            && input && input->string()!="-" && input->string().rfind("pipe:",0)!=0
            && native_bps && *native_bps>=250000 && *native_bps<=50000000
-           && ini.get_bool("stdinctrl","runtime_bitrate_control",false)) {
+           && ini.get_bool("stdinctrl","runtime_bitrate_control",false)
+           && (!intel185_open_gop_driver() ||
+               intel185_completed_gpu_rate_profile(ini,a,active,completed_eof_requested) ||
+               (!active && !has_flag(a,"-hwaccel") &&
+                !ini.get_bool("closed_captions","preserve_a53cc",true) &&
+                apply_intel185_software_rate_profile(a,true)))) {
             backend=*native_codec=="h264_nvenc"?"nvenc":*native_codec=="h264_amf"?"amf":*native_codec=="h264_vaapi"?"vaapi":"qsv";stdinctrl=true;
             if(!has_flag(a,"-sagetvratectrl"))a.insert(a.begin(),"-sagetvratectrl");
             if(backend=="amf")a.insert(a.begin(),"-sagetvamfratectrl");
@@ -2341,8 +2661,25 @@ static std::vector<std::string> rewrite_args(const Ini& ini, const PlatformInfo&
     const bool active_hardware_encode=ini.get_bool("hardware","active_file_hardware_encode",true);
     if(active && !active_hardware_encode)
         log.log("compat: active-file hardware encode disabled; selecting software without GPU preflight");
+    const bool preserve_a53cc=ini.get_bool("closed_captions","preserve_a53cc",true);
+    const bool intel185_direct=direct_stream && p.name=="linux-x64" && intel185_open_gop_driver();
+    // This staged driver is qualified for software decode into H.264 VAAPI
+    // without native captions. Keep software HEVC and caption-preserving
+    // software paths available when the caller permits software fallback.
+    // The completed-file EOF profile has an explicitly reserved original-video
+    // caption tap. It need not force software video encoding merely to retain
+    // A/53. A missing tap is refused before launch below; legacy Direct/live
+    // and every other driver keep the established software policy.
+    const bool completed_eof_direct_captions=completed_eof_requested && direct_stream &&
+        !active && family=="h264" && has_flag(original,"-stdinctrl") && input &&
+        ini.get_bool("stdinctrl","intel185_completed_eof_loop",true) &&
+        mesa_d3d12_completed_eof_host();
+    const bool intel185_direct_software=intel185_direct &&
+        (family!="h264" || (preserve_a53cc && !completed_eof_direct_captions));
+    if(intel185_direct_software)
+        log.log("Intel185 staged Direct: software required for HEVC or in-band captions");
     backend=choose_backend(ini,p,real,exe_dir/"cache/capabilities",log,family,
-                           !active || active_hardware_encode);
+                           (!active || active_hardware_encode) && !intel185_direct_software);
     if(backend=="unavailable") {
         if(ini.get("session","encoder_policy","server")!="server" ||
            ini.get("session","hardware_backend","auto")!="auto")
@@ -2367,7 +2704,6 @@ static std::vector<std::string> rewrite_args(const Ini& ini, const PlatformInfo&
     if(stdinctrl && ini.get_bool("stdinctrl","enabled",true))
         a.insert(a.begin(),"-sagetvratectrl");
 
-    const bool preserve_a53cc=ini.get_bool("closed_captions","preserve_a53cc",true);
     // Hardware MPEG-2 decoders commonly drop AV_FRAME_DATA_A53_CC before the
     // encoder can write it as H.264 user data. Preserve the decoded A/53 frame
     // side data in system memory for every GPU encoder. Deinterlace/scale then
@@ -2416,8 +2752,15 @@ static std::vector<std::string> rewrite_args(const Ini& ini, const PlatformInfo&
     const bool configured_hardware_decode=(direct_stream || disc_stream || caption_tap_hardware_decode)
         ? owned_hardware_decode
         : ini.get_bool("hardware","hardware_decode",false);
+    const bool intel185_direct_vaapi=intel185_direct && backend=="vaapi";
     const bool hardware_decode=configured_hardware_decode && !force_caption_software_decode &&
-        (!active || ini.get_bool("hardware","active_file_hardware_decode",false));
+        !intel185_direct_vaapi && (!active || ini.get_bool("hardware","active_file_hardware_decode",false));
+    if(intel185_direct_vaapi) {
+        remove_opt_value(a,{"-a53cc"});
+        set_output_opt(a,{"-sei"},"-sei","-a53_cc");
+        if(!get_opt_value(a,{"-filter_threads"}))a.insert(a.begin(),{"-filter_threads","1"});
+        log.log("Intel185 staged Direct: software decode and VAAPI H.264");
+    }
     if(force_caption_software_decode && configured_hardware_decode)
         log.log("compat: ",backend," uses caption-preserving software decode with hardware filter/encode");
     if(active && configured_hardware_decode && !hardware_decode)
@@ -2615,7 +2958,8 @@ static std::vector<std::string> rewrite_args(const Ini& ini, const PlatformInfo&
     if(runtime_rate_requested && native_rate_capability(p.name,codec,real,exe_dir/"cache/capabilities",log)
        && ((backend=="qsv"&&codec=="h264_qsv")||(backend=="nvenc"&&codec=="h264_nvenc")||(backend=="amf"&&codec=="h264_amf")||(backend=="vaapi"&&codec=="h264_vaapi"))
        && input && input->string()!="-" && input->string().rfind("pipe:",0)!=0
-       && ini.get_bool("stdinctrl","runtime_bitrate_control",false)) {
+       && ini.get_bool("stdinctrl","runtime_bitrate_control",false)
+       && (!intel185_open_gop_driver() || (intel185_direct_vaapi && !hardware_decode && !active))) {
         stdinctrl=true;
         if(!has_flag(a,"-sagetvratectrl"))a.insert(a.begin(),"-sagetvratectrl");
         if(backend=="amf")a.insert(a.begin(),"-sagetvamfratectrl");
@@ -3610,8 +3954,33 @@ int main(int argc,char** argv){
     const auto startup_phase_begin=std::chrono::steady_clock::now();
     CaptionSideChannelSlot caption_slot;
     const bool caption_wait=has_flag(orig,"-sagetvwaitcaption");
+    // The negotiated profile stores kbps, but stock SageTV expands its
+    // videobitrate/audiobitrate properties to bare *bits per second* before
+    // launching FFmpeg. Direct profile probes can still pass the original
+    // small kbps numbers. Do not multiply an expanded 2500000/128000 again.
+    if(caption_wait && push_owner.empty() && !has_flag(orig,"-sagetvruntimebitrate") &&
+       !has_flag(orig,"-sagetvdirect") && !has_flag(orig,"-sagetvdiscstream") &&
+       !orig.empty() && (orig.back()=="-" || orig.back()=="pipe:1") &&
+       get_output_opt_value(orig,{"-f"}).value_or("")=="mpegts" &&
+       requested_video_codec(orig).value_or("")=="mpeg4") {
+        auto add_kbps_suffix=[&](const char* legacy,const char* explicit_option,long long maximum_kbps) {
+            if(get_output_opt_value(orig,{explicit_option}))return;
+            const auto option=find_opt(orig,{legacy},after_input_pos(orig));
+            if(!option || *option+1>=orig.size())return;
+            auto& value=orig[*option+1];
+            if(value.empty() || !std::all_of(value.begin(),value.end(),
+               [](unsigned char c){return c>='0' && c<='9';}))return;
+            const long long number=parse_ll(value,0);
+            if(number<1 || number>maximum_kbps)return;
+            value+='k';
+        };
+        add_kbps_suffix("-b","-b:v",50000);
+        add_kbps_suffix("-ab","-b:a",1000);
+    }
     const bool push_fast_stop=has_flag(orig,"-sagetvpushfaststop");
     orig.erase(std::remove(orig.begin(),orig.end(),"-sagetvpushfaststop"),orig.end());
+    const bool completed_eof_requested=has_flag(orig,"-sagetvcompletedloop");
+    remove_flag(orig,"-sagetvcompletedloop");
     // Private negotiated profile hint, never forward it to either FFmpeg.
     orig.erase(std::remove(orig.begin(),orig.end(),"-sagetvwaitcaption"),orig.end());
     // Claim before choosing decode/filter stages, not after. This is the
@@ -3636,7 +4005,7 @@ int main(int argc,char** argv){
     }
     const auto caption_phase_end=std::chrono::steady_clock::now();
     std::vector<std::string> final_args;
-    try { final_args=rewrite_args(ini,platform,dir,real,ffprobe,orig,log,stdinctrl,active,input,backend,caption_slot.claimed(),caption_wait); }
+    try { final_args=rewrite_args(ini,platform,dir,real,ffprobe,orig,log,stdinctrl,active,input,backend,caption_slot.claimed(),caption_wait,completed_eof_requested); }
     catch(const std::runtime_error&) { release_caption_side_channel(caption_slot,log);std::cerr<<"requested_encoder_unavailable\n";return 78; }
     if(!push_audio_owner.empty()&&(!input||(platform.name!="linux-x64"&&platform.name!="windows-x64")||
        !apply_owned_push_audio(mim_status_directory(dir,ini),push_audio_owner,*input,final_args))){
@@ -3656,6 +4025,71 @@ int main(int argc,char** argv){
         log.log("compat: explicit Windows D3D11 QSV software-frame device");
     if(apply_wsl_vaapi_reference_guard(final_args,wsl_d3d12_vaapi_host()))
         log.log("compat: WSL D3D12 VAAPI zero-B one-reference output");
+    // Own the final launch boundary, not just Sage's rewritten argument path:
+    // Web HLS and its hardware probes supply complete FFmpeg argv and pass
+    // through rewrite_args. They use the same verified driver/decoder pool.
+    const char* intel_adapter=std::getenv("MESA_D3D12_DEFAULT_ADAPTER_NAME");
+    const char* experimental_mpeg2=std::getenv("D3D12_MPEG2_EXPERIMENTAL");
+    const bool tested_intel=platform.name=="linux-x64" && wsl_d3d12_vaapi_host() &&
+        experimental_mpeg2 && std::string(experimental_mpeg2)=="1" && intel_adapter &&
+        (std::string(intel_adapter)=="Intel(R) UHD Graphics 770" ||
+         std::string(intel_adapter)=="Intel(R) Arc(TM) A750 Graphics");
+    if(apply_intel_wsl_vaapi_filter_guard(final_args,tested_intel && intel_vaapi_rate_driver_verified()))
+        log.log("compat: verified Intel WSL VAAPI uses one filter worker; hardware frames/captions retained");
+    if(!active && platform.name=="linux-x64" && has_flag(orig,"-sagetvdirect"))
+        align_direct_copy_seek(final_args,input,ffprobe,log);
+    std::string completed_eof_limit;
+    const auto eof_mux=get_output_opt_value(final_args,{"-f"}).value_or("");
+    const bool eof_segment=eof_mux=="segment" &&
+       get_output_opt_value(final_args,{"-segment_list_type"})=="m3u8";
+    const bool eof_hls=eof_mux=="hls" &&
+       get_output_opt_value(final_args,{"-hls_playlist_type"})=="event";
+    // The Vibe-owned continuous Push profile is also an exact finite-file
+    // output.  Bound its pipe before the WSL VAAPI driver's physical EOF;
+    // ordinary stock/legacy Push is not eligible for this path.
+    const bool eof_push=eof_mux=="mpegts" && caption_wait && push_fast_stop &&
+       !has_flag(orig,"-sagetvdirect") && !has_flag(orig,"-sagetvdiscstream") &&
+       !final_args.empty() && final_args.back()=="-";
+    // Stock Fixed does not send the Vibe-only completed-loop flag. Its
+    // completed-file pipe and caption tap are nevertheless the same bounded
+    // WSL D3D12 VAAPI reader. Keep this automatic path limited to the exact
+    // SageTV legacy MPEG-4 request; never reinterpret ordinary Push output.
+    const bool eof_fixed=eof_mux=="mpegts" && !completed_eof_requested &&
+       !push_fast_stop && has_flag(orig,"-stdinctrl") &&
+       get_output_opt_value(orig,{"-vcodec"})=="mpeg4" &&
+       !has_flag(orig,"-sagetvdirect") && !has_flag(orig,"-sagetvdiscstream") &&
+       !final_args.empty() && final_args.back()=="-";
+    const bool qualified_eof_path=(completed_eof_requested||eof_fixed) && !active && input &&
+       ini.get_bool("stdinctrl","intel185_completed_eof_loop",true) &&
+       mesa_d3d12_completed_eof_host() && (backend=="vaapi" || (eof_hls && backend=="passthrough")) &&
+       get_output_opt_value(final_args,{"-c:v","-vcodec","-codec:v"})=="h264_vaapi" &&
+       (eof_segment||eof_hls||eof_push||eof_fixed);
+    if(qualified_eof_path) {
+        // Segmented Direct was still entering the driver flush while closing
+        // its final segment with a single-frame margin. Stop half a second
+        // earlier on this transport only; HLS, Push and Fixed retain one frame.
+        if(auto limit=completed_eof_output_limit(ffprobe,*input,final_args,log,
+                eof_segment?0.5:0.0)) {
+            completed_eof_limit=*limit;
+            set_input_opt(final_args,{"-stream_loop"},"-stream_loop","1");
+            set_output_opt(final_args,{"-t"},"-t",completed_eof_limit);
+            // Web HLS carries an independently muxed original-video caption
+            // tap. Bound that output too; otherwise it can cross physical EOF.
+            if(eof_hls) {
+                auto caption_mux=find_opt(final_args,{"-f"},after_input_pos(final_args)+2);
+                while(caption_mux && (*caption_mux+2>=final_args.size() ||
+                      final_args[*caption_mux+1]!="mpegts" || final_args[*caption_mux+2]!="pipe:1"))
+                    caption_mux=find_opt(final_args,{"-f"},*caption_mux+1);
+                if(caption_mux)final_args.insert(final_args.begin()+*caption_mux,{"-t",completed_eof_limit});
+            }
+        } else if(completed_eof_requested) {
+            release_caption_side_channel(caption_slot,log);
+            std::cerr<<"completed_eof_guard_unavailable\n";
+            return 78;
+        }
+    }
+    if(completed_eof_requested && completed_eof_limit.empty())
+        log.log("compat: completed EOF loop not applied (host, source or output unqualified)");
     if(dry_run) {
         if(ini.get_bool("logging","log_final_command",true))
             log.log("final backend=",backend," cmd=",join_display(real,final_args));
@@ -3681,7 +4115,14 @@ int main(int argc,char** argv){
     if(stdinctrl && is_encode_backend(backend) &&
        (!has_flag(orig,"-sagetvruntimebitrate") || has_flag(orig,"-stdinctrl"))) {
         if(!caption_slot.claimed())caption_slot=claim_caption_side_channel(ini,status_dir,mim_pid,log);
-        append_caption_side_channel_output(final_args,ini,caption_slot,active_seek_preroll);
+        if(completed_eof_requested && has_flag(orig,"-sagetvdirect") &&
+           ini.get_bool("closed_captions","preserve_a53cc",true) && backend=="vaapi" &&
+           !caption_slot.claimed()) {
+            log.log("compat: completed Intel WSL Direct caption tap unavailable; refusing uncaptioned hardware output");
+            std::cerr<<"completed_eof_caption_tap_unavailable\n";
+            return 78;
+        }
+        append_caption_side_channel_output(final_args,ini,caption_slot,active_seek_preroll,completed_eof_limit);
     }
     else if(caption_slot.claimed()) {
         release_caption_side_channel(caption_slot,log);
@@ -3763,8 +4204,14 @@ int main(int argc,char** argv){
     release_caption_side_channel(caption_slot,log);
     // A failed transcoder must be contained as a playback EOF, never promoted
     // into a MiniPlayer/server process failure. SageTV requested -stdinctrl on
-    // realtime transcoder jobs, so limit this normalization to that contract.
-    if(rc!=0 && stdinctrl && ini.get_bool("safety","clean_exit_on_ffmpeg_failure",true)) {
+    // realtime transcoder jobs, so limit this normalization to that original
+    // contract. Native owned Web rate control also sets stdinctrl internally;
+    // its process monitor needs the actual error instead of a successful EOF.
+    // Owned Android Direct/HLS also requests -stdinctrl for rate commands;
+    // that explicit provider owner is not the stock MiniPlayer EOF contract.
+    if(rc!=0 && stdinctrl && has_flag(orig,"-stdinctrl") &&
+       !has_flag(orig,"-sagetvdirect") &&
+       ini.get_bool("safety","clean_exit_on_ffmpeg_failure",true)) {
         log.log("safety: contained ffmpeg failure rc=",rc," -> MIM exit rc=0 (MiniPlayer receives EOF/no video)");
         return 0;
     }

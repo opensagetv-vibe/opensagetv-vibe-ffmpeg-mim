@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.4.43 private WSL D3D12 follow-up (2026-12-15; not published)
+
+- Scope the completed-file HLS EOF guard by detected WSL D3D12 VA-API
+  environment rather than one host address, adapter name or driver digest.
+  Preserve the existing INI opt-out key and finite video/caption bounds.
+- Installed stock Docker `.185` on pinned patched Mesa26.2.4 passes UHD770
+  MPEG-2 GPU decode, VAAPI deinterlace/scale/encode, Non-Pro/Chromium/WebKit
+  captions, seeks and EOF. ArcA750 passes isolated full-chain EOF; other
+  drivers and client-facing in-place bitrate remain unqualified.
+
+## 0.4.41 local Intel185 follow-up (2026-12-14; not published)
+
+- Exact corrected Mesa profile and driver-byte cache identity; deny both failed
+  candidates before cache lookup. Scoped software-frame/native-rate policy
+  preserves original-video caption copying and explicit caller refusals.
+- Preserve Web and explicit owned Direct/HLS child error status; keep stock
+  MiniPlayer containment. Twelve finite child cases and both wrappers/ABI pass.
+- Installed Web acceptance is limited to the recorded ordinary HLS/software-
+  decode profile. Both Non-Pro90s HLS rows pass; corrected-UHD60s EOF139,
+  original intermittent and optional full-hardware limits remain open.
+
+
+- Reject seven failed experimental Mesa driver hashes before positive runtime
+  cache lookup; newer upstream trials remain unqualified after ordinary EOF/
+  Web seek139. Scoped Non-Pro passes are retained with exact driver/version.
+
 ## 0.4.40 beta release preparation (2026-12-09)
 
 - Consolidate qualified continuous Push, source-audio selection, conservative

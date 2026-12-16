@@ -3,7 +3,7 @@
 import shutil,subprocess,tempfile
 from pathlib import Path
 
-root=Path(__file__).resolve().parents[3];binaries=root/'output/linux-x64'
+root=Path(__file__).resolve().parents[3];binaries=root/'../../workspace/opensagetv-vibe-ffmpeg-mim/output/linux-x64'
 with tempfile.TemporaryDirectory(prefix='vibe-hevc-segments-') as scratch:
     work=Path(scratch)
     for name in ('ffmpeg_MIM','ffmpeg.real','ffprobe'):

@@ -3,8 +3,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 TASK="${MIM_EXPERIMENT_TASK:-MIM-SEEK-002}"
 case "$TASK" in MIM-SEEK-002|MIM-SEEK-003|MIM-SEEK-004) ;; *) echo 'Unreviewed experiment task'; exit 2;; esac
-DEST="$ROOT/artifacts/active/$TASK"
-LIBRARIES="$ROOT/artifacts/active/MIM-SEEK-002/pinned-libs"
+DEST="$ROOT/../../artifacts/opensagetv-vibe-ffmpeg-mim/active/$TASK"
+LIBRARIES="$ROOT/../../artifacts/opensagetv-vibe-ffmpeg-mim/active/MIM-SEEK-002/pinned-libs"
 PREFIX="$LIBRARIES/prefix"
 test -s "$LIBRARIES/BUILD.txt"
 mkdir -p "$DEST"

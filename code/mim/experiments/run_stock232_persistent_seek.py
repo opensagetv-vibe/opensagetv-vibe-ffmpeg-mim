@@ -56,7 +56,7 @@ def main():
                 elif stat.S_ISREG(entry.st_mode): sftp.get(source,str(target))
                 else: raise RuntimeError('Unexpected scratch symlink/nonregular entry')
         try:
-            binary=root/'artifacts/active/MIM-SEEK-001/persistent_seek_probe'
+            binary=(root.parent.parent / 'workspace/opensagetv-vibe-ffmpeg-mim/tmp/active/MIM-SEEK-001/persistent_seek_probe')
             runner=Path(__file__).with_name('run_persistent_seek_probe.py')
             for source,name in ((binary,'probe'),(runner,'runner.py')):
                 sftp.put(str(source),host+'/'+name)

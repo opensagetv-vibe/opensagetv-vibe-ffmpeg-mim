@@ -6,7 +6,7 @@ ROOT=Path(__file__).resolve().parents[3]
 
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--report',type=Path,required=True)
-    parser.add_argument('--wrapper',type=Path,default=ROOT/'output/linux-x64/ffmpeg_MIM');args=parser.parse_args()
+    parser.add_argument('--wrapper',type=Path,default=ROOT/'../../workspace/opensagetv-vibe-ffmpeg-mim/output/linux-x64/ffmpeg_MIM');args=parser.parse_args()
     rows=[]
     with tempfile.TemporaryDirectory(prefix='mim-qsv-queue-') as temporary:
         directory=Path(temporary);shutil.copy2(args.wrapper,directory/'ffmpeg_MIM')

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-OUT="$ROOT/output/linux-x64"
+OUT="$ROOT/../../workspace/opensagetv-vibe-ffmpeg-mim/output/linux-x64"
 MIM="$OUT/ffmpeg_MIM"
 REAL="$OUT/ffmpeg.real"
 PROBE="$OUT/ffprobe"
@@ -378,3 +378,5 @@ grep -q 'control: inactivefile -> signal=15 ffmpeg process-group' "$LOG"
 grep -q 'stdin: videorateadapt -100' "$LOG"
 
 echo '[PASS] real FFmpeg completed/growing/join/repeated-switch media integrity tests'
+python3 "$ROOT/code/mim/tests/run_completed_copy_seek_tests.py"
+python3 "$ROOT/code/mim/tests/run_fixed_kbps_tests.py"

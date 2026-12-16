@@ -75,14 +75,13 @@ def main():
     parser.add_argument('--server', choices=['stock232','ubuntu_gpu'], default='stock232')
     parser.add_argument('--encoder', choices=['h264_qsv','h264_nvenc','hevc_nvenc'], default='h264_qsv')
     parser.add_argument('--task', choices=['MIM-RATE-001','MIM-NVENC-002','MIM-NVENC-003'])
-    parser.add_argument('--commission-helper', type=Path, default=ROOT.parent /
-                        'opensagetv-vibe-WebClient-Plugin/scripts/commission-mobile.py')
+    parser.add_argument('--commission-helper', type=Path, default=ROOT.parent.parent / 'projects/opensagetv-vibe-WebClient-Plugin/scripts/commission-mobile.py')
     args = parser.parse_args()
     output = args.output_dir.resolve()
     task=args.task or ('MIM-NVENC-002' if args.encoder=='h264_nvenc' else 'MIM-RATE-001')
     if args.encoder=='hevc_nvenc' and (task!='MIM-NVENC-003' or args.server!='ubuntu_gpu'):
         raise RuntimeError('HEVC feasibility requires isolated MIM-NVENC-003/225')
-    expected = (ROOT/'artifacts/active'/task).resolve()
+    expected = ((ROOT.parent.parent / 'workspace/opensagetv-vibe-ffmpeg-mim/tmp/active')/task).resolve()
     if not output.is_relative_to(expected):
         raise RuntimeError('Output must belong to artifacts/active/MIM-RATE-001')
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')

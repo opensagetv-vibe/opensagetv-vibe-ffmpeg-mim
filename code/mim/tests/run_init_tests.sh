@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-MIM="$ROOT/output/linux-x64/ffmpeg_MIM"
+MIM="$ROOT/../../workspace/opensagetv-vibe-ffmpeg-mim/output/linux-x64/ffmpeg_MIM"
 INIT_SRC="$ROOT/ffmpeg_init.sh"
 
 [[ -x "$MIM" ]] || {
   CXX_BIN="${CXX:-g++}"
-  mkdir -p "$ROOT/output/linux-x64"
+  mkdir -p "$ROOT/../../workspace/opensagetv-vibe-ffmpeg-mim/output/linux-x64"
   "$CXX_BIN" -std=c++17 -O2 -pipe -pthread -static -s \
     "$ROOT/code/mim/sagetv_ffmpeg_mim.cpp" -o "$MIM"
 }

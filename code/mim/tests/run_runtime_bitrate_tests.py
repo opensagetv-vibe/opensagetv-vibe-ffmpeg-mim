@@ -7,7 +7,7 @@ def main():
     parser=argparse.ArgumentParser();parser.add_argument('--report',type=Path,required=True);args=parser.parse_args()
     rows=[]
     with tempfile.TemporaryDirectory(prefix='vibe-rate-argv-') as temporary:
-        directory=Path(temporary);shutil.copy2(ROOT/'output/linux-x64/ffmpeg_MIM',directory/'ffmpeg_MIM')
+        directory=Path(temporary);shutil.copy2(ROOT/'../../workspace/opensagetv-vibe-ffmpeg-mim/output/linux-x64/ffmpeg_MIM',directory/'ffmpeg_MIM')
         fake='#!/usr/bin/env python3\nimport sys,json\nprint(json.dumps(sys.argv[1:]),flush=True)\n'
         for name in ('ffmpeg.real','ffmpeg.real.exe'):
             path=directory/name;path.write_text(fake);path.chmod(0o755)

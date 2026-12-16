@@ -1,5 +1,250 @@
 # Handoff
 
+## MIM-INTEL-WSL-001 — exact-driver client rate sub-gate, 2026-12-15
+
+Private manager `.37`/MIM0.4.44 in the `.185` isolated stock lab qualifies
+opt-in completed-file Arc A750 VA-API bitrate control on the exact patched
+Mesa26.3.2 digest. The earlier `.35` and `.36` browser attempts never sent a
+rate command; their argument-gate mismatches were fixed. Chromium/WebKit
+measured 2500 -> 2000 -> 2500 kb/s requests as about 2512 -> 1997 ->
+2423/2531 kb/s on actual HLS video packets, with captions, seeks and EOF.
+Non-Pro HLS passed 1000 -> 800 -> 1000 control, A/V, ordered seek and EOF on
+the 90-second source. Ordinary rate-off regression passed in all three
+clients. Both plugin test opt-ins were CAS-restored false. No Core/FFmpeg or
+production server files changed; no public release. Underlying Mesa EOF and
+other GPU/source combinations remain open. Evidence: stock owner
+`output/results/STOCK-020/LOCAL_PC_ISSUES_AND_PATCHES.md`.
+
+## MIM-INTEL-WSL-001 — installed full-GPU workaround 2026-12-15
+
+MIM0.4.43 generic WSL D3D12 completed-file guard and the pinned patched
+Mesa26.2.4 driver inside the `.185` stock Docker image pass UHD770 actual
+Non-Pro/Chromium/WebKit Direct HLS GPU decode/filter/encode, captions, seeks
+and bounded EOF. ArcA750 passes isolated complete-chain EOF. Manager `.21`
+installed normally; stock20/20. Temporary catalog/listener retired. A bounded
+Chromium same-session 2000/2500 kb/s control check passed but lacks external
+packet-rate measurement, so client-facing in-place adjustment remains OFF.
+The newer Mesa26.3.2 driver failure remains open; source untouched. Scoped
+result: stock owner `output/results/STOCK-020/full-gpu-workaround/RESULT.md`.
+
+## MIM-INTEL-WSL-001 — completed EOF sub-gate PASS 2026-12-15
+
+MIM0.4.42 on exact Intel185 Mesa26.3.2 uses default-on `-stream_loop 1`
+with frame-safe limits on both primary HLS and caption outputs for confirmed
+completed Direct/Web sources. Opt-out false removes the loop/bounds in an
+installed-runtime dry-run. Non-Pro, Chromium and WebKit pass actual seek,
+captions and EOF; private manager.20, protected stock20, temporary catalog
+retired. Original driver fault and in-place bitrate remain unqualified.
+Evidence: stock GPU owner `output/results/STOCK-020/eof-loop-plugin/RESULT.md`.
+
+## MIM-INTEL-WSL-001 - current Intel185 result 2026-12-15 UTC
+
+Mesa26.3.2 driver079c1aad/image23e7d52a passes both-GPU standalone bitrate
+qualification but fails installed ordinary Non-Pro twice at seeked-stream EOF
+with exit139. WSL ELF core reaches Intel libigd12dxva64.so from Mesa
+d3d12_video_encoder_flush, writing to unmapped r14+0x30. This matches the
+earlier decoder failure site but does not prove caller/resource-lifetime cause.
+Later diagnostic passes do not erase failure. Raw core rotated out before
+owned copying; compact GDB stack/mappings/registers retained in stock owner
+STOCK-020/mesa2632. Original MPEG2 hardware path also remains open.
+
+Private manager0.1.42.20261215.17 loaded wrapper15a5ed67; exact failed
+driver hash is refused before cache and VAAPI in-place capability0. Full MIM
+suite passes with native owner scratch; the Windows-mounted scratch run timed
+out in an unrelated raw-duplex case that passed natively. Both Linux/Windows
+wrappers rebuilt with all four engines unchanged. Borrowed settings restored,
+lab/rollback evidence retained stopped, temporary catalog/listener/four ports
+released. Native stock37, OS/boot/drivers/service/power match baseline.
+MIM-INTEL-WSL-001 remains open pending Intel root fix and affected live gates.
+
+## MIM-INTEL-WSL-001 - earlier ordinary encode checkpoint 2026-12-15 UTC
+
+Current separate Mesa26.3.2 baseline079c1aad/image23e7d52a passes build,
+assertion-enabled11 finite source checks and both-GPU standalone same-PID
+bitrate/clock/strict A-V/H264 decode gates. New lab0749d24c is running; prior
+failedb6597528 remains stopped as stock020-upload-fence-startup-retained.
+Temporary four test ports resumed. Private manager.16 acceptance is pending;
+installed consumers remain UNQUALIFIED. The earlier batch closure below remains
+historical and does not describe this resumed test session's resources.
+
+Shutdown-drain driver188ea4df passed both-GPU standalone and UHD Chromium/
+WebKit60s plus Non-Pro90s rate/seek/caption/EOF, but Non-Pro60s startup exited139.
+Upload-fence drivercf614c8f fixes a source-confirmed missed dependency on already
+submitted graphics uploads; four finite actual-source ordering/ASan/UBSan
+cases and both-GPU standalone checks pass. Its first installed Non-Pro60s
+startup also exited139. Two later diagnostic60s runs passed; those do not erase
+the failure or establish cause. Overall qualification remains FAIL.
+
+The first host debugger observer had an incompatible GLIBC; corrected passive
+observation uses existing container tools and saw no fault on that later run.
+No new failure backtrace exists. Minimum failure capture consumer-3l1yu6sq,
+cache1f56d4c6 and historical failures/positive comparisons remain preserved.
+Results: stock owner output/results/STOCK-020/encoder-destroy-drain and
+encoder-upload-fence. Source19 patches/assertions and exact build metadata
+are retained, with native and canonical Linux/Windows wrappers/ABI passing.
+
+Normal manager0.1.42.20261214.15 is installed and loaded, wrapperd4391ae3,
+refusing all seven failed hashes before capability cache; VAAPI runtime
+capability0. Provider/engines/Web/stock bytes unchanged. All borrowed settings
+restored; site and both Intel profile opt-insfalse. Idle labb6597528/image6d4f0b96
+stopped; seven earlier rollback/failure containers and referenced images kept.
+Catalog/listener and four test ports released; no owned Windows/WSL test lease
+remains, unrelated user services/PowerToys Awake untouched. Native37/enrollment17,
+boot/OS/drivers/service/power verified unchanged. Four redundant successful48s
+videos recoverably retired; full SHA256 receipt and compact results retained.
+
+Next: separate Mesa26.3.2 baseline from the official archive, verified against
+its upstream announcement SHA256a517285d. Existing single-list/CQP/CBR-IDR and
+two encode lifetime/order corrections apply independently of experimental
+MPEG2 decoder patches. Source preparation/build is running in the unified
+local container; no fresh driver or hardware PASS yet. User's requested scope
+is normal Mesa development; no classifier workaround or publication occurred.
+Intel still precedes AMD and the parent remains open.
+
+## MIM-INTEL-WSL-001 — handoff imported2026-12-14; acceptance incomplete
+
+The ordinary185 handoff was copied/extracted/verified and its three MIM patches
+merged strictly here. Qualified Linux/Windows wrappers and unchanged four
+engines, native suite, supported Linux ABI packaging, four real completed Copy
+seek cases and AAC/MP2/AC3 Fixed bitrate packet equivalence pass. The packet's
+GLIBC2.38 standalone binary was not installed. Source delta provenance lives
+in the stock GPU project's deploy/intel185/open-gop folder.
+
+Final actual Chromium/WebKit Software HLS authored captions, routine seeks and
+EOF pass with private normal-manager packages. Web's existing Owned Stream
+GPU Decode Off preference now works through optional provider discovery.
+The intended UHD VAAPI in-place route fails ordinary startup with a Mesa
+vl_vlc_get_uimsbf assertion, exit134 and no usable packets. It remains FAILED,
+not a hardware limitation or rate pass; its relationship to the original
+intermittent fault is unknown. Further fault replay/instrumentation is outside
+this handoff. Non-Pro is ADB offline. Other candidate rate rows are NOT RUN.
+
+Borrowed settings restored; site and both Intel profile opt-insfalse. Original
+lab restored/stock20/healthy then stopped, failed candidate retained stopped,
+network/package listener retired/released, native37/service/boot and17 local
+enrollment/config files unchanged. Parent STOCK-020 remains open; original
+investigation remains policy-blocked. Exact scope/builds/receipts:
+stock owner output/results/STOCK-020/handoff-20261214/RESULT.md.
+
+### Historical investigation and delegation context before handoff import
+
+2026-12-14 delegation: user moves local Mesa source/build execution to185's
+Codex, registered Mesa Intel185 at C:\temp_mesa. Its ordinary build/codec
+validation task is running; avoid competing185 tests. The original complete
+investigation received cyberPolicy and remains blocked in that Codex session,
+not a fixed defect. Source/patch changes require explicit reconciliation with
+this workspace. Parent STOCK-020 and original failure stay unresolved.
+
+Current14:36UTC: Intel's original submission failure remains unresolved. The
+external actual-Mesa sanitizer comparison is complete to a startup limitation:
+ASan preload alone makes the unchanged driver refuse D3D12 device creation on
+both GPUs; public API result0x887A0004. This is not a codec test or hardware
+limitation. The idle retained lab is stopped exit0; finite leases and four
+forwards released. Native37/container20
+stock files, native service/boot and qualified engines stay unchanged. User
+explicitly orders Intel first then AMD172 without a continuation question.
+Current terminology is playback/encoder failure; retain exact raw signals.
+The independent HLS-CONTINUITY-001 producer repair is installed through normal
+manager as0.1.42.20261212.4/JARaed4893e, MIMc5fe6030 unchanged. Non-Pro, WebKit
+and Chromium A/V/seek/caption/EOF pass. Actual installed-command strict output
+also passes3/3. This does not resolve the separate Intel UMD submission issue.
+Snapshots, pool-one, CPU submit/GPU completion serialization, allocator and
+singleton trials failed. Open-GOP reference bookkeeping correction passes
+actual helper sanitizers plus both-card progressive/TFF/BFF/1080i pixel/clock
+gates but does not fix unrestricted submission failures. GPU surface-copy
+trials also fail either stability or pixel quality and are not promoted.
+Whole EndPicture recording/submission locking fails2/6 enabled, matching2/6
+control; rejected. Actual Mesa ASan/UBSan instrumentation stays external;
+its initialization failures do not clear the original playback failure.
+Current opt-in remainsfalse.
+
+### Earlier07:49 batch and previous integration evidence
+
+Latest07:49UTC2026-12-12: common-launchc5fe6030 passes the final Arc Android
+runtime/seek/EOF and same-PID1000/750/900 packet/DTS/strict-decode observation.
+UHD Chromium/WebKit runtime/CC/seeks/EOF pass. Six passive and six untraced
+UHD fresh-Watch175s replacements each reach actual decoder EOF. A separate
+repeat's four EOFs then MCP timeout is retained as a distinct control failure,
+not relabeled a decoder crash. Yet earlier00:29/00:39 c5fe6030 aborts134 remain
+unresolved; canonical argv confirms filter_threads1 in the failed launch.
+This is not a proven complete crash fix or general provider qualification.
+
+The common guard is after rewrite_args, including Web/preflight passthrough;
+exact driver/card/opt-ins, explicit caller workers, hardware frames/CC and
+other-platform refusals remain. Canonical wrappers/native tests pass, all four
+engines unchanged. Private normal-manager metadata0.1.42.20261212.3 remains
+installed only in stopped lab185. Current driver stays nine-patch127a643e.
+Rejected sync/resource-retain/deblocked-index trials are external only;36
+additional worker/async comparisons (including controls) all pass and do not
+justify another setting. No evidence establishes native AV1 concurrency as
+the historical crash cause. Preserve unique failed receipts/stacks.
+
+All borrowed185 resources restored: native37/container20 protected files,
+same boot/power, native service Running,216 Android settings/serverCC, original
+runtime opt-infalse/UHD adapter. Idle lab stopped0, one image/data/volume kept;
+package-only listener/catalog retired; four forwards/firewall rules and finite
+awake/WSL leases released. No active debugger/test remains. STOCK021 native
+scope is complete with explicit optional API limits. Original172 not powered;
+user subsequently explicitly orders Intel investigation first, then AMD172;
+there is no outstanding continuation approval question. No publication.
+
+User continuation opens parent STOCK-020 after the separate STOCK-019 Mesa/
+external-engine/fixed-HLS scope passed. Client-only changes cannot override
+MIM's intentional server capability whitelist. Optional41 requires the exact
+tested nine-patch driver SHA plus safe flags and live Intel card identity;
+cache invalidates on those flags too. AMD/native/default refusals persist.
+Canonical Linux/Windows wrappers compile with all four engines unchanged;
+native controls and deterministic packages pass. Private catalog manager job
+d1d3d796bfda4896a845794b6e8512e1 installed41 in the retained185 test lab.
+Normal manager version0.1.42.20261210.1 reuses public42 Java/system bytes;
+no publication or stock Core replacement. UHD installed diagnostic measures
+6004.766/2066.076/2596.798kbps with same process/clean decode; Chromium/WebKit
+runtime controls, advancing pictures/CC/seeks/EOF pass. Client packet/identity
+observation and final Non-Pro/Arc acceptance/restoration remain active.
+The first browser test failed only on an inaccessible test-script variable;
+the first Android recovery ran past the short fixture's natural EOF. The
+corrected test uses a separately authored180s fixture, preserving the original.
+Both Intel installed rate diagnostics, both Chromium/WebKit consumers and Arc
+Non-Pro pass their recorded runtime controls. UHD Non-Pro near-end175s seek
+aborts the decoder; exact external production-shape reproduction also fails
+on Arc. GDB reaches Intel libigd12dxva64 from d3d12_video_decoder_flush.
+No general capability qualification is inferred from the earlier fixed/rate
+passes.2026-12-12 default-off synchronization A/B: flag0 two SIGSEGV/three,
+flag1 three/three complete; independent segment/clock verification and a
+non-serializing resource-lifetime experiment are active. No installed driver
+change from these trials; preserve all unique failure evidence.
+Raw receipts: workspace stock-owner tmp/active/STOCK-020. User resumes AMD172
+only after Mesa and new native/non-Mesa Intel185 qualification is finished.
+
+## Current local storage
+
+Run this project's `python workspace.py` from any directory to recreate
+`../../workspace/opensagetv-vibe-ffmpeg-mim/tmp`, `output` and `persistent`.
+Build/test/run entrypoints use these external folders; source stays here.
+`tmp` holds caches/staging/active captures; `output` holds packages, fixtures
+and compact results; `persistent` holds local settings, credentials and keys.
+Do not delete the whole workspace without backing up persistent data and
+private email. Missing folders are recreated; missing unique contents are not.
+Retire obsolete owned data to `workspace/_deleteme/opensagetv-vibe-ffmpeg-mim/` with its
+original relative path. Never empty it automatically. Emails belong only in
+`workspace/_EMAIL/` and never in Git/packages. Older artifact paths below are
+historical; see `workspace/shared/output/STOCK-CLEANUP-001/LAYOUT_MOVES.jsonl`
+for the hash-verified relocation map. Shared scripts now live in
+`projects/shared/scripts/`, but this project's initializer is self-contained.
+
+## Stock-only cleanup and central raw storage (2026-12-09)
+
+Raw captures/logs formerly under this project now resolve through workspace
+`artifacts/results/STOCK-CLEANUP-001/CAPTURE_RELOCATIONS.jsonl` plus `PROJECT_FIRST_RELOCATIONS.jsonl`, or exact
+retirement receipts. Ongoing evidence is under workspace
+`artifacts/opensagetv-vibe-ffmpeg-mim/active/`; retired data is in root `deleteme/`.
+Written task/results retain their original build, device, settings and scope;
+relocation does not establish a new PASS. Source/settings/current interfaces
+and canonical fixtures remain. Follow workspace `artifacts/README.md` and use
+`scripts/workspace-artifacts.py`; older project-local capture paths below are
+historical. Mesa/WSL investigations remain paused; no publication in cleanup.
+
+
 ## PUBLISH-002 release preparation,2026-12-09
 
 User authorizes0.4.40 beta source/runtime publication and catalog dependencies.
@@ -229,7 +474,7 @@ unchanged in-place rates remain explicit. Owned finite awake lease transfers
 to continuing STOCK-012; permanent CPU-idle plan is preserved. Native service
 is now Stopped/Disabled after guarded152755Z cutover, WSL keeper restored;
 AMD Docker output is not yet qualified. See
-[native result](artifacts/results/MIM-AMD-WIN-001/RESULT.md). Prior chronology
+[native result](../../workspace/opensagetv-vibe-ffmpeg-mim/output/results/MIM-AMD-WIN-001/RESULT.md). Prior chronology
 below is evidence, not remaining native work.
 
 Enrolled former226 now uses USB NIC176/RX5500; native provider1000/MIM.35/
@@ -1243,3 +1488,12 @@ Continue remaining native fallback/adaptive/source/browser/growing gates;
 Docker remains queued. Owned SYSTEM awake lease now expires15:45:54Z,
 persistent CPU-idle plan unchanged. Restore keeper-enabled state at cutover.
 [Current progress and exact evidence](artifacts/active/MIM-AMD-WIN-001/PROGRESS.md).
+
+
+## STOCK-020 bounded mitigation and Codex185 review - 2026-12-14
+
+Reviewed current185 handoff/tasks/final reports over enrolled SSH: newest ZIP42e720c6 is unchanged; standalone Mesa completion leaves installed SageTV/provider/client acceptance open. Explicit no-A53/single-worker installed trial still hit the ordinary startup assertion and was reverted. Final MIM sourceadd48bd8 refuses the exact staged driver's runtime capability before cached positive proof; no underlying Mesa repair claimed.
+
+Private provider manager0.1.42.20261214.5 loads qualified MIM0.4.41 Linux9c1052fd, Windows22e97203, runtimeZIPc3b01f50; provider and allfour engines unchanged. Full MIM suite/ABI/build pass. Retained nine-patch driver127a643e/imagee527a36b on UHD770 passes ordinary Chromium/WebKit HLS: measured2512.7 -> 2013.5 -> 2506.3 and2514.7 -> 2009.3 -> 2439.7 kbps respectively, exact unchanged encoder PID/start within each row, strict A/V clocks/readback, authored HI captions,30/10/55s seeks/EOF. Initial fallback recovery test exceeded the existing25% limit; corrected oracle preserves production bounds. This is scoped retained-driver evidence, not new-driver or physical iPhone acceptance.
+
+Non-Pro remains ADB offline; original intermittent investigation stays policy-blocked/unresolved and newer Mesa is unqualified. All17 enrollment,37 native and20 lab stock hashes, native service/boot preserved. Both retained containers stopped, original image restored, site/Intel opt-insfalse, A53/decode defaults restored, exact staging catalog/listener retired and temporary ports released. No image/container/volume/cache removals. Parent remains open; Intel-before-AMD unchanged. Canonical/open-failure evidence retained. Detailed result: stock owner output/results/STOCK-020/rate-fallback-20261214/RESULT.md; remote completion review: codex185-review-20261214/RESULT.md.

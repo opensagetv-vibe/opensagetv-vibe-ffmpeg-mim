@@ -14,7 +14,7 @@ WORKSPACE = ROOT.parent.parent
 
 
 def configuration():
-    path = ROOT.parent / 'opensagetv-vibe-container/config/windows226.local.json'
+    path = ROOT.parent.parent / 'projects/sagetvopen-sagetv-server-java11-gpu/config/windows226.local.json'
     cfg = json.loads(path.read_text())
     assert cfg['host'] == '192.168.10.226' and cfg['stock'] is True
     return cfg
@@ -69,7 +69,7 @@ def main():
     before = activity(cfg)
     assert before.get('safeToRestart') is True, 'Preserve foreign recordings/clients'
     stamp = time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())
-    output = ROOT / 'artifacts/active/MIM-WIN-003'
+    output = (ROOT.parent.parent / 'workspace/opensagetv-vibe-ffmpeg-mim/tmp/active/MIM-WIN-003')
     output.mkdir(parents=True, exist_ok=True)
     target = output / (stamp + '-' + args.case + '.json')
     assert not target.exists()

@@ -10,7 +10,7 @@ ROOT=Path(__file__).resolve().parents[5]
 spec=importlib.util.spec_from_file_location('commission',ROOT/'projects/opensagetv-vibe-WebClient-Plugin/scripts/commission-mobile.py')
 C=importlib.util.module_from_spec(spec);spec.loader.exec_module(C);cfg=C.configuration('ubuntu_gpu')
 assert C.activity(cfg).get('safeToRestart') is True,'Preserve recordings/clients'
-OUT=ROOT/'projects/opensagetv-vibe-ffmpeg-mim/artifacts/active/MIM-DEINT-001';OUT.mkdir(parents=True,exist_ok=True)
+OUT=ROOT/'../../workspace/opensagetv-vibe-ffmpeg-mim/output/opensagetv-vibe-ffmpeg-mim/active/MIM-DEINT-001';OUT.mkdir(parents=True,exist_ok=True)
 stamp=time.strftime('%Y%m%dT%H%M%SZ',time.gmtime())
 inner=r'''
 import base64,json,re,subprocess,tempfile,threading,time
