@@ -1,5 +1,67 @@
 # Handoff
 
+## STOCK-020 RX5500 fixed-rate cold-start correction, 2026-12-17
+
+MIM 0.4.51 is installed through the plugin manager on the stock `.185` AMD
+Docker lab. Cold-start MPEG-2 to VA-API HLS at 1250-2500 kbps asserted in
+Mesa before its first packet, but starting at 1000 kbps and raising the same
+encoder after its first completed segment produced clean 2500/4000/8000 kbps
+output (measured approximately 2468/4032/7973 kbps). The scoped default-on,
+opt-out warm start applies only to qualified WSL AMD completed-file Direct HLS
+without client-controlled adaptation. No model/IP is hardcoded. The Non-Pro
+passed fixed 2500 kbps startup twice, seek and EOF, with measured H.264
+segments reaching the 2.5 Mbps range. Chromium and WebKit passed their fixed
+HLS start/seek/EOF checks. The Non-Pro adaptive-rate regression also passed
+both rate changes, seek and EOF; test-only site opt-in was restored false.
+MIM suite and Linux/Windows wrappers passed; engines and stock protected20
+remained unchanged. Live/growing, AMD MPEG-2 hardware decode and separate Web
+caption-after-seek are not qualified. Evidence: stock owner
+`workspace/sagetvopen-sagetv-server-java11-gpu/output/results/STOCK-020/RX5500_RATE_20261217.md`.
+
+## STOCK-020 RX5500 follow-up, 2026-12-17
+
+MIM 0.4.48 corrected the measured-proof cache key: WSL recreates `/dev/dxg`
+and `/dev/dri` inodes, so 0.4.47 sometimes lost its qualification after a
+restart despite unchanged hardware. The installed 0.4.48 private plugin passed
+6000/2000/2500 kbps packet measurement (5997/2017/2493) in one process, and
+revision 1 remained available after an actual WSL stop/start. Stable device
+numbers, selected adapter, driver package identity, Mesa binary digest and
+engine identity form the new key; runtime failures still invalidate it.
+
+An affected Non-Pro HLS startup then reproduced Mesa's `vl_vlc_get_uimsbf`
+assertion with the original captioned MPEG-2 source, on both 60- and 90-second
+fixtures. MIM 0.4.49 is installed privately via SageTV's plugin manager on
+the stock `.185` Docker lab. For completed Direct HLS on WSL D3D12 VAAPI only,
+it keeps the mandatory original-video caption side channel but omits the
+duplicate in-band A/53 encode. Subsequent 0.4.51 Non-Pro tests above completed
+the affected rate, seek and EOF gates. Do not generalize this to other
+backends or publish it yet.
+The server's runtime-rate opt-in must be true for this qualified path; the
+initial Android test incorrectly left it off and launched legacy fixed-rate.
+
+## STOCK-020 RX5500 in-place rate, 2026-12-17
+
+MIM0.4.47 replaces the exact-driver VA-API rate allowlist with explicit
+packet-measured per-device qualification. The private `.185` plugin manager
+loaded it; the installed synthetic test measured 6004/2017/2493 kbps for
+6000/2000/2500 in one encoder process with clean decode. Chromium/WebKit
+each passed two in-place HLS steps, video, seek and EOF. The 0.4.47 cache
+claim was corrected by 0.4.48 above. The site rate opt-in is restored off.
+The Non-Pro active-rate row was subsequently completed on 0.4.51; genuine
+live/growing remains open. Evidence:
+`workspace/sagetvopen-sagetv-server-java11-gpu/output/results/STOCK-020/RX5500_RATE_20261217.md`.
+
+## MIM-ADAPTER-001 — generic WSL adapter safety, 2026-12-16
+
+An `AMD` Mesa selector on a mixed Intel/RX5500 host did not match Mesa's
+observed `Radeon RX 5500` name. MIM source now probes the actual D3D12 VAAPI
+adapter before accepting VAAPI encoder preflight and includes adapter/driver/
+boot selection in the preflight cache key. This is independent of card model,
+host address and test setup. Focused Linux C++ bridge test passes; no installed
+plugin or physical client pass is claimed yet. Existing runtime bitrate
+allowlists are unchanged pending measured per-card proof. Stock Core/FFmpeg
+are untouched.
+
 ## MIM-INTEL-WSL-001 — exact-driver client rate sub-gate, 2026-12-15
 
 Private manager `.37`/MIM0.4.44 in the `.185` isolated stock lab qualifies

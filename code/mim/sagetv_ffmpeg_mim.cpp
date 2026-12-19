@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cctype>
 #include <cerrno>
 #include <cstdint>
@@ -43,7 +44,7 @@ static_assert(sizeof(void*) == 8, "SageTV FFmpeg MIM supports Windows x64 only."
 
 namespace fs = std::filesystem;
 
-static constexpr const char* MIM_VERSION = "0.4.44";
+static constexpr const char* MIM_VERSION = "0.4.51";
 
 // Windows NVENC is independently qualified; do not accidentally enable the
 // still-unqualified Windows QSV reset path when sharing the existing protocol.
@@ -1296,28 +1297,54 @@ static std::string vaapi_rate_device(const fs::path& real) {
     const auto suffix=device.substr(prefix.size());
     if(suffix.size()!=3||suffix.find_first_not_of("0123456789")!=std::string::npos)return "";
     const auto number=std::stoi(suffix);if(number<128||number>255)return "";
-    const auto pci=fs::path("/sys/class/drm")/fs::path(device).filename()/"device";
-    if(trim(read_text_file(pci/"vendor"))!="0x1002"||trim(read_text_file(pci/"device"))!="0x7340")return "";
-    return device;
+    std::error_code ec;
+    return fs::is_character_file(device,ec)&&!ec?device:"";
 }
 static fs::path vaapi_rate_cache_file(const fs::path& real) {
-    std::string identity="intel-idr-proof-v3:"+real.string()+":"+file_stamp(real);
-    const auto ini=vaapi_rate_ini_file(real);
-    identity+=":"+ini.string()+":"+file_stamp(ini)+":"+read_text_file("/proc/sys/kernel/random/boot_id");
+    std::string identity="measured-rate-proof-v7:"+real.string()+":"+file_stamp(real);
+    // The synthetic settings test copies the INI to an owned scratch and
+    // changes logging/output policy. Rate support belongs to the physical
+    // encoder, not those unrelated settings. The selected render device and
+    // driver/environment identities below still invalidate hardware changes.
+    // WSL recreates /dev nodes and their inode/mtime on restart. Use their
+    // stable character-device numbers, not those ephemeral filesystem fields.
+    // A new host-driver package changes the installed driver-directory names;
+    // a Mesa change alters its content digest below. Neither is a time TTL.
+    // Runtime output failures still invalidate the proof immediately.
     for(const char* key:{"LIBVA_DRIVER_NAME","LIBVA_DRIVERS_PATH","MESA_D3D12_DEFAULT_ADAPTER_NAME",
             "D3D12_MPEG2_EXPERIMENTAL","D3D12_VIDEO_ENCODE_SINGLE_LIST",
             "D3D12_CQP_INITIAL_STATE","D3D12_H264_CBR_CHANGE_AT_IDR"}){
         const char* value=std::getenv(key);identity+=":"+std::string(key)+"="+(value?value:"");
     }
     if(wsl_d3d12_vaapi_host())identity+=":"+intel_vaapi_driver_digest();
-    for(const auto& file:{fs::path("/dev/dxg"),fs::path("/dev/dri/card0"),
-            fs::path("/usr/lib/wsl/drivers"),fs::path("/usr/lib/x86_64-linux-gnu/dri/d3d12_drv_video.so")})
-        identity+=":"+file.string()+":"+file_identity(file)+":"+file_stamp(file);
-    const auto native_device=vaapi_rate_device(real);
-    if(!wsl_d3d12_vaapi_host()&&!native_device.empty()) {
-        const fs::path driver="/usr/lib/x86_64-linux-gnu/dri/radeonsi_drv_video.so";
-        identity+=":"+native_device+":"+file_identity(native_device)+":"+file_identity(driver)+":"+file_stamp(driver);
+    const auto device_number=[](const fs::path& p)->std::string {
+#ifndef _WIN32
+        struct stat st{};if(::stat(p.c_str(),&st)!=0||!S_ISCHR(st.st_mode))return "missing";
+        return std::to_string((unsigned long long)st.st_rdev);
+#else
+        return file_identity(p);
+#endif
+    };
+    for(const auto& file:{fs::path("/dev/dxg"),fs::path("/dev/dri/card0")})
+        identity+=":"+file.string()+":"+device_number(file);
+    if(wsl_d3d12_vaapi_host()) {
+        std::vector<std::string> host_drivers;std::error_code ec;
+        for(fs::directory_iterator it("/usr/lib/wsl/drivers",ec),end;!ec&&it!=end;it.increment(ec))
+            host_drivers.push_back(it->path().filename().string());
+        std::sort(host_drivers.begin(),host_drivers.end());
+        for(const auto& name:host_drivers)identity+=":host-driver="+name;
     }
+    const auto selected_device=vaapi_rate_device(real);
+    if(!selected_device.empty()) {
+        const auto pci=fs::path("/sys/class/drm")/fs::path(selected_device).filename()/"device";
+        identity+=":"+selected_device+":"+device_number(selected_device)+":"+
+            read_text_file(pci/"vendor")+":"+read_text_file(pci/"device")+":"+
+            read_text_file(pci/"subsystem_vendor")+":"+read_text_file(pci/"subsystem_device");
+    }
+    for(const auto& driver:{"/usr/lib/x86_64-linux-gnu/dri/radeonsi_drv_video.so",
+            "/usr/lib/x86_64-linux-gnu/dri/iHD_drv_video.so",
+            "/usr/lib/x86_64-linux-gnu/dri/d3d12_drv_video.so"})
+        identity+=":"+std::string(driver)+":"+file_stamp(driver);
     const char* libraries=std::getenv("LIBVA_DRIVERS_PATH");
     if(libraries&&*libraries)identity+=":"+file_stamp(fs::path(libraries)/"d3d12_drv_video.so");
     return real.parent_path()/"cache/capabilities"/("vaapi-rate-"+hex64(fnv1a64(identity))+".ok");
@@ -1357,23 +1384,102 @@ static bool engine_vaapi_rate_supported(const fs::path& real,Logger& log) {
     if(help.first||help.second.find("sagetv_runtime_rate")==std::string::npos)return false;
     // Read the live driver identity on a cache miss. Never expire a healthy
     // proof merely by elapsed time while watching; exact identities invalidate
-    // it after engine/settings/device/driver/reboot changes. Failed runtime
+    // it after engine/selected-device/driver changes. Failed runtime
     // output also removes this owned proof below, without replaying media.
     const auto device=run_capture(real,{"-hide_banner","-loglevel","verbose",
         "-init_hw_device","vaapi=rateprobe:"+selected_device,"-f","lavfi","-i",
         "color=black:size=320x180:rate=1","-frames:v","1","-f","null","-"},5000);
-    const bool qualified=device.first==0&&
+    // Preserve previously measured, exact-profile qualifications. An unknown
+    // card/driver must instead pass the explicit packet-measured test below.
+    const bool prior=device.first==0&&
         (vaapi_rate_profile_qualified(wsl,device.second)||
          (wsl&&vaapi_rate_profile_qualified(true,device.second,true)&&intel_vaapi_rate_driver_verified())||
          intel185_open_gop_rate_verified(real,device.second));
-    if(qualified){
+    if(prior){
         std::error_code ec;
         if(!fs::is_symlink(proof.parent_path(),ec)){
             fs::create_directories(proof.parent_path(),ec);
             if(!ec)atomic_write_text(proof,"1");
         }
     }
-    return qualified;
+    return prior;
+}
+// Administrator-invoked qualification, never run in a playback or capability
+// query. The native option is enabled only in this owned synthetic encode.
+// Positive proof is tied to the exact engine, selected device and driver.
+static int qualify_vaapi_rate(const fs::path& real,const fs::path& ffprobe,Logger& log) {
+#ifdef _WIN32
+    (void)real;(void)ffprobe;(void)log;
+    std::cout<<"{\"state\":\"UNAVAILABLE\",\"reason\":\"linux_vaapi_only\"}\n";
+    return 78;
+#else
+    const auto device=vaapi_rate_device(real);
+    const auto proof=vaapi_rate_cache_file(real);
+    const auto help=run_capture(real,{"-hide_banner","-h","encoder=h264_vaapi"},5000);
+    if(device.empty()||help.first||help.second.find("sagetv_runtime_rate")==std::string::npos){
+        std::cout<<"{\"state\":\"UNAVAILABLE\",\"reason\":\"device_or_engine\"}\n";return 78;
+    }
+    std::string pattern=(fs::temp_directory_path()/"vibe-vaapi-rate-XXXXXX").string();
+    std::vector<char> writable(pattern.begin(),pattern.end());writable.push_back('\0');
+    char* created=::mkdtemp(writable.data());
+    if(!created){std::cout<<"{\"state\":\"FAIL\",\"reason\":\"scratch\"}\n";return 1;}
+    const fs::path scratch(created), output=scratch/"rate.ts";
+    struct Cleanup {fs::path path;~Cleanup(){std::error_code ec;fs::remove_all(path,ec);}} cleanup{scratch};
+    std::vector<std::string> argv={real.string(),"-hide_banner","-loglevel","info","-sagetvratectrl",
+        "-init_hw_device","vaapi=rateprobe:"+device,"-filter_hw_device","rateprobe",
+        "-re","-f","lavfi","-i","testsrc2=size=1280x720:rate=60","-t","60","-an",
+        "-vf","format=nv12,hwupload=extra_hw_frames=32","-c:v","h264_vaapi",
+        "-sagetv_runtime_rate","1","-b:v","6000k","-maxrate","6000k","-bufsize","6000k",
+        "-bf","0","-g","120","-nostats","-f","mpegts","-y",output.string()};
+    std::string command="{ sleep 20; printf 'videorateadapt -4000\\n'; sleep 20; printf 'videorateadapt +4000\\n'; } |";
+    for(const auto& arg:argv)command+=" "+shell_quote(arg);
+    const auto encode=run_capture("/usr/bin/timeout",{"--kill-after=5s","85s","/bin/sh","-c",command},90000);
+    if(encode.first!=0||encode.second.find("SageTV VAAPI rate submitted target=2000000")==std::string::npos||
+       encode.second.find("SageTV VAAPI rate submitted target=6000000")==std::string::npos){
+        log.log("VAAPI runtime-rate qualification failed encode rc=",encode.first);
+        std::cout<<"{\"state\":\"FAIL\",\"reason\":\"encode_or_control\"}\n";return 1;
+    }
+    const auto packets=run_capture(ffprobe,{"-v","error","-select_streams","v:0","-show_packets",
+        "-show_entries","packet=pts_time,dts_time,size","-of","csv=p=0",output.string()},30000);
+    if(packets.first!=0){std::cout<<"{\"state\":\"FAIL\",\"reason\":\"packet_probe\"}\n";return 1;}
+    double bytes[3]={0,0,0},first=0,last_pts=0,last_dts=0;int counts[3]={0,0,0};
+    bool have=false,continuous=true;int total=0;
+    std::istringstream lines(packets.second);std::string line;
+    while(std::getline(lines,line)){
+        std::istringstream fields(line);std::string pts_text,dts_text,size_text;
+        if(!std::getline(fields,pts_text,',')||!std::getline(fields,dts_text,',')||
+           !std::getline(fields,size_text,','))continue;
+        try{
+            const double pts=std::stod(pts_text),dts=std::stod(dts_text),size=std::stod(size_text);
+            if(!std::isfinite(pts)||!std::isfinite(dts)||size<0){continuous=false;break;}
+            if(!have){first=pts;have=true;}
+            else if(pts<=last_pts||pts-last_pts>.05||dts<=last_dts||dts-last_dts>.05){continuous=false;break;}
+            last_pts=pts;last_dts=dts;++total;
+            const double elapsed=pts-first;
+            for(int i=0;i<3;i++)if(elapsed>=8+i*20&&elapsed<18+i*20){bytes[i]+=size;++counts[i];}
+        }catch(const std::exception&){continuous=false;break;}
+    }
+    const double high=bytes[0]*.0008,low=bytes[1]*.0008,recovered=bytes[2]*.0008;
+    const auto decode=run_capture(real,{"-hide_banner","-v","error","-xerror","-nostdin","-i",output.string(),
+        "-map","0:v:0","-f","null","-"},30000);
+    const bool pass=continuous&&total>=3500&&counts[0]>=550&&counts[1]>=550&&counts[2]>=550&&
+        high>4500&&high<7500&&low>1400&&low<2600&&recovered>4500&&recovered<7500&&
+        low<high*.5&&recovered>low*2&&decode.first==0&&decode.second.empty();
+    if(pass){
+        std::error_code ec;
+        if(fs::is_symlink(proof.parent_path(),ec)||fs::is_symlink(proof,ec)){
+            std::cout<<"{\"state\":\"FAIL\",\"reason\":\"proof_path\"}\n";return 1;
+        }
+        fs::create_directories(proof.parent_path(),ec);
+        if(ec||!atomic_write_text(proof,"1")){
+            std::cout<<"{\"state\":\"FAIL\",\"reason\":\"proof_write\"}\n";return 1;
+        }
+    }
+    std::cout<<"{\"state\":\""<<(pass?"PASS":"FAIL")<<"\",\"sameProcess\":true,\"packetCount\":"<<total
+             <<",\"clockContinuous\":"<<(continuous?"true":"false")<<",\"decode\":"<<((decode.first==0&&decode.second.empty())?"true":"false")
+             <<",\"measuredKbps\":["<<high<<","<<low<<","<<recovered<<"]}\n";
+    return pass?0:1;
+#endif
 }
 static bool native_rate_capability(const std::string& platform,const std::string& codec,
         const fs::path& real,const fs::path& cache,Logger& log) {
@@ -1423,6 +1529,18 @@ static std::string hardware_probe_identity(const Ini& ini,const fs::path& real,
     std::string identity=real.string()+":"+file_stamp(real)+":"+backend+":"+encoder;
 #ifndef _WIN32
     identity+=":"+trim(ini.get("hardware","linux_render_device","/dev/dri/renderD128"));
+    if(backend=="vaapi"&&wsl_d3d12_vaapi_host()) {
+        // A preflight from one WSL GPU must not certify another selected GPU.
+        // Include the selection and driver identity, never a card-model allowlist.
+        const char* adapter=std::getenv("MESA_D3D12_DEFAULT_ADAPTER_NAME");
+        const char* drivers=std::getenv("LIBVA_DRIVERS_PATH");
+        identity+=":wsl-adapter="+std::string(adapter?adapter:"");
+        identity+=":boot="+read_text_file("/proc/sys/kernel/random/boot_id");
+        identity+=":dxg="+file_identity("/dev/dxg");
+        identity+=":wsl-drivers="+file_stamp("/usr/lib/wsl/drivers");
+        if(drivers&&*drivers)
+            identity+=":mesa="+file_stamp(fs::path(drivers)/"d3d12_drv_video.so");
+    }
 #endif
     return hex64(fnv1a64(identity));
 }
@@ -1432,6 +1550,53 @@ static fs::path hardware_preflight_path(const Ini& ini,const fs::path& real,
                                        const std::string& backend,
                                        const std::string& encoder) {
     return cache_dir/("preflight-"+hardware_probe_identity(ini,real,backend,encoder)+".ok");
+}
+
+static std::string wsl_d3d12_adapter_name(const std::string& diagnostic) {
+    const auto driver=diagnostic.find("VAAPI driver: Mesa Gallium driver ");
+    if(driver==std::string::npos)return "";
+    const auto marker=diagnostic.find(" for D3D12 (",driver);
+    if(marker==std::string::npos)return "";
+    const auto driver_line_end=diagnostic.find_first_of("\r\n",driver);
+    if(driver_line_end!=std::string::npos&&marker>driver_line_end)return "";
+    const auto start=marker+std::string(" for D3D12 (").size();
+    const auto line_end=diagnostic.find_first_of("\r\n",start);
+    // The adapter may itself contain parentheses, e.g. Intel(R).
+    const auto terminator=diagnostic.find(").",start);
+    if(terminator==std::string::npos || (line_end!=std::string::npos&&terminator>line_end))return "";
+    return trim(diagnostic.substr(start,terminator-start));
+}
+
+static bool wsl_vaapi_adapter_matches(const fs::path& real,const std::string& device,Logger& log) {
+    if(!wsl_d3d12_vaapi_host())return true;
+    const char* configured=std::getenv("MESA_D3D12_DEFAULT_ADAPTER_NAME");
+    if(!configured||!*configured)return true;
+    const auto probe=run_capture(real,{"-hide_banner","-loglevel","verbose","-init_hw_device",
+        "vaapi=adapterprobe:"+device,"-f","lavfi","-i","color=black:size=320x180:rate=1",
+        "-frames:v","1","-f","null","-"},5000);
+    const auto actual=probe.first==0?wsl_d3d12_adapter_name(probe.second):"";
+    if(actual.empty()||lower(actual).find(lower(trim(configured)))==std::string::npos) {
+        log.log("WARNING WSL VAAPI adapter selection mismatch requested=",configured,
+                " actual=",actual.empty()?"unknown":actual);
+        return false;
+    }
+    log.log("WSL VAAPI adapter selected actual=",actual);
+    return true;
+}
+
+static bool wsl_vaapi_amd_adapter(const fs::path& real,const std::string& device) {
+    if(!wsl_d3d12_vaapi_host()||device.empty())return false;
+    std::string actual;
+    if(const char* configured=std::getenv("MESA_D3D12_DEFAULT_ADAPTER_NAME");configured&&*configured)
+        actual=configured;
+    else {
+        const auto probe=run_capture(real,{"-hide_banner","-loglevel","verbose","-init_hw_device",
+            "vaapi=adapterprobe:"+device,"-f","lavfi","-i","color=black:size=320x180:rate=1",
+            "-frames:v","1","-f","null","-"},5000);
+        if(probe.first==0)actual=wsl_d3d12_adapter_name(probe.second);
+    }
+    actual=lower(actual);
+    return actual.find("radeon")!=std::string::npos||actual.find("amd")!=std::string::npos;
 }
 
 static std::string hardware_preflight_input(const std::string& backend,bool wsl_d3d12=false,
@@ -1501,6 +1666,8 @@ static bool hardware_encode_preflight(const Ini& ini, const fs::path& real,
     log.log("hardware preflight PASS backend=",backend," encoder=",encoder);
     return true;
 #else
+    auto dev=trim(ini.get("hardware","linux_render_device","/dev/dri/renderD128"));
+    if(backend=="vaapi"&&!wsl_vaapi_adapter_matches(real,dev,log))return false;
     if(!ini.get_bool("hardware","preflight_hardware_encode",true) || backend=="software")
         return true;
     const fs::path timeout_exe="/usr/bin/timeout";
@@ -1509,7 +1676,6 @@ static bool hardware_encode_preflight(const Ini& ini, const fs::path& real,
         return true;
     }
 
-    auto dev=trim(ini.get("hardware","linux_render_device","/dev/dri/renderD128"));
     std::error_code ec;
     fs::create_directories(cache_dir,ec);
     const auto cache_file=hardware_preflight_path(ini,real,cache_dir,backend,encoder);
@@ -2202,6 +2368,23 @@ static std::optional<fs::path> input_path_from_args(const std::vector<std::strin
     return fs::path(s);
 }
 
+// An owned Web session may feed media over a one-use loopback HTTP socket so
+// stdin remains an independent FFmpeg control channel. Never broaden this to
+// remote URLs or arbitrary local HTTP endpoints.
+static bool owned_loopback_media_url(const std::vector<std::string>& a) {
+    auto i=find_opt(a,{"-i"});if(!i||*i+1>=a.size())return false;
+    const std::string& value=a[*i+1];
+    const std::string prefix="http://127.0.0.1:";
+    if(value.rfind(prefix,0)!=0)return false;
+    auto slash=value.find('/',prefix.size());
+    if(slash==std::string::npos||slash==prefix.size()||slash-prefix.size()>5||value.size()!=slash+33)return false;
+    int port=0;
+    for(size_t n=prefix.size();n<slash;++n){if(!std::isdigit((unsigned char)value[n]))return false;port=port*10+(value[n]-'0');}
+    if(port<1||port>65535)return false;
+    for(size_t n=slash+1;n<value.size();++n)if(!std::isxdigit((unsigned char)value[n]))return false;
+    return true;
+}
+
 static bool translate_local_stv(std::vector<std::string>& a, Logger& log) {
     auto i=find_opt(a,{"-i"}); if(!i || *i+1>=a.size()) return false;
     auto &u=a[*i+1];
@@ -2334,6 +2517,10 @@ static std::vector<std::string> rewrite_args(const Ini& ini, const PlatformInfo&
     std::vector<std::string> a=original;
     const bool runtime_rate_requested=has_flag(a,"-sagetvruntimebitrate");
     remove_flag(a,"-sagetvruntimebitrate");
+    const bool local_media=has_flag(a,"-sagetvlocalmedia");
+    remove_flag(a,"-sagetvlocalmedia");
+    if(local_media&&(!runtime_rate_requested||!owned_loopback_media_url(a)))
+        throw std::runtime_error("invalid owned loopback media input");
 
     // SageTV's bundled FFmpeg accepted a private `-priority <class>` option.
     // Upstream FFmpeg does not, and rejects every affected metadata,
@@ -2501,7 +2688,7 @@ static std::vector<std::string> rewrite_args(const Ini& ini, const PlatformInfo&
         const auto native_rate=get_output_opt_value(a,{"-b:v","-b"});
         const auto native_bps=native_rate?parse_bitrate_bps(*native_rate):std::optional<long long>{};
         if(runtime_rate_requested && native_codec && native_rate_capability(p.name,*native_codec,real,exe_dir/"cache/capabilities",log)
-           && input && input->string()!="-" && input->string().rfind("pipe:",0)!=0
+           && (local_media||(input && input->string()!="-" && input->string().rfind("pipe:",0)!=0))
            && native_bps && *native_bps>=250000 && *native_bps<=50000000
            && ini.get_bool("stdinctrl","runtime_bitrate_control",false)
            && (!intel185_open_gop_driver() ||
@@ -2674,6 +2861,11 @@ static std::vector<std::string> rewrite_args(const Ini& ini, const PlatformInfo&
         !active && family=="h264" && has_flag(original,"-stdinctrl") && input &&
         ini.get_bool("stdinctrl","intel185_completed_eof_loop",true) &&
         mesa_d3d12_completed_eof_host();
+    // The completed Direct path already copies the original MPEG-2 video to
+    // its caption tap. Sending the same A/53 side data into the WSL VAAPI
+    // H.264 encoder is unnecessary and can fault Mesa before the first
+    // segment. Keep the tap mandatory; only omit the duplicate in-band copy.
+    const bool in_band_caption_required=preserve_a53cc&&!completed_eof_direct_captions;
     const bool intel185_direct_software=intel185_direct &&
         (family!="h264" || (preserve_a53cc && !completed_eof_direct_captions));
     if(intel185_direct_software)
@@ -2944,7 +3136,7 @@ static std::vector<std::string> rewrite_args(const Ini& ini, const PlatformInfo&
     // any media. Repack valid caption tuples at the actual output cadence;
     // do not disable captions, invent FPS, download GPU pixels or switch
     // encoders. ccrepack operates on frame side data, including VAAPI frames.
-    if(codec=="h264_vaapi" && preserve_a53cc) {
+    if(codec=="h264_vaapi" && in_band_caption_required) {
         auto vf=get_output_opt_value(a,{"-vf","-filter:v"}).value_or("");
         if(vf.find("ccrepack")==std::string::npos) {
             if(!trim(vf).empty()) vf+=",";
@@ -2957,7 +3149,7 @@ static std::vector<std::string> rewrite_args(const Ini& ini, const PlatformInfo&
     // media on pipe:0. Other backends/platforms retain ordinary playback.
     if(runtime_rate_requested && native_rate_capability(p.name,codec,real,exe_dir/"cache/capabilities",log)
        && ((backend=="qsv"&&codec=="h264_qsv")||(backend=="nvenc"&&codec=="h264_nvenc")||(backend=="amf"&&codec=="h264_amf")||(backend=="vaapi"&&codec=="h264_vaapi"))
-       && input && input->string()!="-" && input->string().rfind("pipe:",0)!=0
+       && (local_media||(input && input->string()!="-" && input->string().rfind("pipe:",0)!=0))
        && ini.get_bool("stdinctrl","runtime_bitrate_control",false)
        && (!intel185_open_gop_driver() || (intel185_direct_vaapi && !hardware_decode && !active))) {
         stdinctrl=true;
@@ -3043,6 +3235,17 @@ static std::vector<std::string> rewrite_args(const Ini& ini, const PlatformInfo&
             set_output_opt(a,{"-async_depth"},"-async_depth","1");
             set_output_opt(a,{"-bitrate_limit"},"-bitrate_limit","0");
             }
+        }
+        else if(completed_eof_direct_captions && codec=="h264_vaapi") {
+            // Match the stable CBR VAAPI encoder profile also when the user
+            // leaves in-place adjustment disabled. The original-video tap
+            // still owns captions; fixed-rate playback must not depend on
+            // the runtime-rate opt-in to avoid Mesa's default RC path.
+            set_output_opt(a,{"-rc_mode"},"-rc_mode","CBR");
+            set_output_opt(a,{"-maxrate","-maxrate:v"},"-maxrate",*br);
+            set_output_opt(a,{"-bufsize","-bufsize:v"},"-bufsize",*br);
+            set_output_opt(a,{"-bf"},"-bf","0");
+            set_output_opt(a,{"-refs"},"-refs","1");
         }
         else if(direct_stream&&p.name=="linux-x64"&&codec=="h264_qsv"&&input
                 &&input->string()!="-"&&input->string().rfind("pipe:",0)!=0) {
@@ -3145,8 +3348,10 @@ static std::vector<std::string> rewrite_args(const Ini& ini, const PlatformInfo&
     }
 
     // Preserve A/53 CEA-608/708 caption side data where common H.264 encoders expose -a53cc.
-    if(preserve_a53cc && (backend=="qsv"||backend=="nvenc"||backend=="vaapi"||backend=="software"))
+    if(in_band_caption_required && (backend=="qsv"||backend=="nvenc"||backend=="vaapi"||backend=="software"))
         set_output_opt(a,{"-a53cc"},"-a53cc","1");
+    else if(completed_eof_direct_captions)
+        remove_opt_value(a,{"-a53cc"});
 
     // SageTV live recordings with a .ts/.m2ts suffix are known MPEG-TS. Tell
     // libavformat directly so it does not spend startup time identifying the
@@ -3176,6 +3381,11 @@ struct ControlConfig {
     // Explicitly negotiated disposable completed-file Push output only.
     // Parent abandonment must not spend seconds draining obsolete GPU frames.
     bool fast_parent_stop=false;
+    // A qualified WSL/D3D12 VAAPI session can begin at a safe rate and
+    // increase the SAME encoder after the first completed HLS segment.
+    fs::path warmup_playlist;
+    int warmup_initial_kbps=0;
+    int warmup_target_kbps=0;
 };
 
 #include "push_rate_bridge.h"
@@ -3203,6 +3413,11 @@ static int run_child_posix(const fs::path& exe, const std::vector<std::string>& 
                            bool& hardware_runtime_failure, PushRateBridge* push=nullptr) {
     const auto child_phase_start=std::chrono::steady_clock::now();
     bool input_header_seen=false,output_header_seen=false;
+    std::error_code warmup_error;
+    const bool warmup_preexisting=!cc.warmup_playlist.empty()&&fs::exists(cc.warmup_playlist,warmup_error)&&!warmup_error;
+    const auto warmup_initial_write=warmup_preexisting
+        ?fs::last_write_time(cc.warmup_playlist,warmup_error):fs::file_time_type{};
+    bool warmup_sent=false;
     // The MIM must survive a child closing its stdin or SageTV closing an
     // inherited pipe.  Restore normal SIGPIPE semantics in ffmpeg.real after
     // fork so a broken MiniPlayer output pipe terminates FFmpeg, not the MIM.
@@ -3485,6 +3700,25 @@ static int run_child_posix(const fs::path& exe, const std::vector<std::string>& 
         if(push && !terminate_requested && child_stdin_open) {
             const auto command=push->poll();
             if(!command.empty())send_line(command);
+        }
+        if(!warmup_sent && !terminate_requested && child_stdin_open && cc.warmup_target_kbps>cc.warmup_initial_kbps) {
+            std::error_code ec;
+            const bool exists=fs::exists(cc.warmup_playlist,ec)&&!ec;
+            const bool fresh=exists&&(!warmup_preexisting ||
+                fs::last_write_time(cc.warmup_playlist,ec)!=warmup_initial_write)&&!ec;
+            if(fresh) {
+                std::ifstream playlist(cc.warmup_playlist,std::ios::binary);
+                std::string header(4096,'\0');
+                playlist.read(header.data(),(std::streamsize)header.size());
+                header.resize((size_t)playlist.gcount());
+                if(header.find("#EXTINF:")!=std::string::npos) {
+                    const int delta=cc.warmup_target_kbps-cc.warmup_initial_kbps;
+                    send_line("videorateadapt +"+std::to_string(delta));
+                    warmup_sent=true;
+                    log.log("compat: WSL VAAPI warm-start first segment complete; requested same-encoder target_kbps=",
+                            cc.warmup_target_kbps," initial_kbps=",cc.warmup_initial_kbps);
+                }
+            }
         }
         if(g_mim_parent_signal!=0 && !parent_signal_logged) {
             parent_signal_logged=true;
@@ -3873,6 +4107,7 @@ int main(int argc,char** argv){
     bool status_query = argc>=2 && std::string(argv[1])=="--mim-status";
     bool capabilities_query = argc>=2 && std::string(argv[1])=="--mim-capabilities";
     bool hardware_test_query = argc>=2 && std::string(argv[1])=="--mim-hardware-test";
+    bool vaapi_rate_test_query = argc>=2 && std::string(argv[1])=="--mim-qualify-vaapi-rate";
     fs::path ini_path=dir/"ffmpeg.real.ini";
     if(const char* e=std::getenv("SAGETV_FFMPEG_MIM_INI")) ini_path=e;
     Ini ini; if(!ini.load(ini_path)){ std::cerr<<"SageTV FFmpeg MIM: cannot load "<<ini_path<<"\n"; return 78; }
@@ -3898,6 +4133,7 @@ int main(int argc,char** argv){
         return 0;
     }
     if(hardware_test_query) return print_mim_hardware_test(dir,ini,platform,real,log);
+    if(vaapi_rate_test_query)return qualify_vaapi_rate(real,ffprobe,log);
     if(!ini.get_bool("general","enabled",true)){ std::cerr<<"SageTV FFmpeg MIM is disabled in INI\n"; return 78; }
     if(!native_file_exists(real)){ std::cerr<<"SageTV FFmpeg MIM: real FFmpeg not found: "<<real<<"\n"; log.log("ERROR real FFmpeg missing ",real.string()); return 127; }
     std::vector<std::string> orig; for(int i=dry_run?2:1;i<argc;++i)orig.emplace_back(argv[i]);
@@ -4128,6 +4364,34 @@ int main(int argc,char** argv){
         release_caption_side_channel(caption_slot,log);
         caption_slot=CaptionSideChannelSlot{};
     }
+    int warmup_target_kbps=0;
+    fs::path warmup_playlist;
+    if(!active && completed_eof_requested && has_flag(orig,"-sagetvdirect") &&
+       !has_flag(orig,"-sagetvruntimebitrate") && stdinctrl && backend=="vaapi" &&
+       get_output_opt_value(final_args,{"-c:v","-vcodec","-codec:v"}).value_or("")=="h264_vaapi" &&
+       get_output_opt_value(final_args,{"-f"}).value_or("")=="segment" &&
+       ini.get_bool("stdinctrl","wsl_vaapi_warm_start",true)) {
+        const auto requested=get_output_opt_value(final_args,{"-b:v","-b"});
+        const auto playlist=get_output_opt_value(final_args,{"-segment_list"});
+        const auto device=get_opt_value(final_args,{"-vaapi_device"});
+        const auto bps=requested?parse_bitrate_bps(*requested):std::nullopt;
+        if(bps && *bps>1000000 && *bps<=20000000 && playlist && device &&
+           wsl_vaapi_amd_adapter(real,*device) &&
+           native_rate_capability(platform.name,"h264_vaapi",real,dir/"cache/capabilities",log)) {
+            warmup_target_kbps=(int)(*bps/1000);
+            warmup_playlist=*playlist;
+            set_output_opt(final_args,{"-b:v","-b"},"-b:v","1000k");
+            set_output_opt(final_args,{"-maxrate","-maxrate:v"},"-maxrate","1000k");
+            set_output_opt(final_args,{"-bufsize","-bufsize:v"},"-bufsize","1000k");
+            set_output_opt(final_args,{"-rc_mode"},"-rc_mode","CBR");
+            set_output_opt(final_args,{"-bf"},"-bf","0");
+            set_output_opt(final_args,{"-refs"},"-refs","1");
+            set_output_opt(final_args,{"-sagetv_runtime_rate"},"-sagetv_runtime_rate","1");
+            if(!has_flag(final_args,"-sagetvratectrl"))final_args.insert(final_args.begin(),"-sagetvratectrl");
+            log.log("compat: WSL AMD VAAPI cold-start rate guard initial_kbps=1000 target_kbps=",
+                    warmup_target_kbps," same_encoder=true");
+        }
+    }
     if(ini.get_bool("logging","log_final_command",true))
         log.log("final backend=",backend," cmd=",join_display(real,final_args));
     const auto caption_port=caption_slot.claimed()
@@ -4141,6 +4405,11 @@ int main(int argc,char** argv){
     if(active && input) wait_for_active_video(ini,*input,log);
 
     ControlConfig cc; cc.enabled=stdinctrl&&ini.get_bool("stdinctrl","enabled",true); cc.case_insensitive=ini.get_bool("stdinctrl","case_insensitive",true); cc.rate_enabled=has_flag(final_args,"-sagetvratectrl"); cc.rate_mode=lower(ini.get("stdinctrl","videorateadapt_mode","forward")); cc.inactive_action=lower(ini.get("active_file","inactivefile_action","terminate_child")); cc.active=active; cc.isolate_child_process=ini.get_bool("safety","isolate_child_process",true); cc.terminate_grace_ms=ini.get_ll("safety","terminate_grace_ms",2000);
+    if(cc.enabled && cc.rate_enabled && cc.rate_mode=="forward") {
+        cc.warmup_playlist=warmup_playlist;
+        cc.warmup_initial_kbps=warmup_target_kbps?1000:0;
+        cc.warmup_target_kbps=warmup_target_kbps;
+    }
     std::error_code fast_stop_input_error;
     const bool fast_stop_regular=input && fs::is_regular_file(*input,fast_stop_input_error)
         && !fast_stop_input_error;

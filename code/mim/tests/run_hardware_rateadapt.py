@@ -83,7 +83,7 @@ def main():
         raise RuntimeError('HEVC feasibility requires isolated MIM-NVENC-003/225')
     expected = ((ROOT.parent.parent / 'workspace/opensagetv-vibe-ffmpeg-mim/tmp/active')/task).resolve()
     if not output.is_relative_to(expected):
-        raise RuntimeError('Output must belong to artifacts/active/MIM-RATE-001')
+        raise RuntimeError('Output must belong to workspace/opensagetv-vibe-ffmpeg-mim/tmp/active/MIM-RATE-001')
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')
     run = output / (stamp + '-' + uuid.uuid4().hex[:8])
     run.mkdir(parents=True, exist_ok=False)

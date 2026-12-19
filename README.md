@@ -1,5 +1,30 @@
 # OpenSageTV Vibe FFmpeg/MIM
 
+Current 0.4.51 beta candidate: 0.4.48 replaces WSL's ephemeral device
+inode cache key with stable GPU/driver identity; 0.4.49 retains the required
+original-video caption tap while omitting duplicate in-band A/53 on completed
+Direct WSL VAAPI output. On a measured-capable AMD WSL D3D12 VA-API adapter,
+0.4.51 starts completed-file, non-adaptive Direct HLS at 1000 kbps and raises
+the same encoder to the configured bitrate after the first completed segment.
+This avoids the observed higher-rate cold-start assertion. The opt-out is
+`stdinctrl.wsl_vaapi_warm_start=false`; other GPU/source/transport paths are
+unchanged. Installed Non-Pro fixed/adaptive and Chromium/WebKit fixed-HLS
+start/seek/EOF gates passed. This is not a published or universal hardware
+claim; genuine live/growing and browser captions after seek remain separate.
+
+Development 0.4.45–0.4.47 adds an explicit, bounded VA-API runtime-bitrate
+qualification for any detected render device and driver. The synthetic
+same-process 6/2/6 Mbps encode must produce the measured packet rates,
+continuous PTS/DTS and a clean full decode before a driver-specific positive
+proof is cached. Capability queries and playback never run the test; existing
+known-good exact profiles retain their previous admission. The proof is
+invalidated by engine, selected device, adapter environment or driver changes,
+or a runtime output failure. An unchanged WSL reboot or a copied test INI
+changing only logging/output does not erase the
+physical encoder proof. On the
+RX5500/WSL lab the installed plugin measured 6004/2017/2493 kbps for its
+separate 6000/2000/2500 test in one process.
+
 ## Current local storage
 
 Run this project's `python workspace.py` from any directory to recreate

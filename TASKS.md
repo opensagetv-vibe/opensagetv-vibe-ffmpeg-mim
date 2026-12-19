@@ -1,5 +1,10 @@
 # OpenSageTV Vibe FFmpeg/MIM tasks
 
+- [ ] **MIM-RELEASE-051 — publish scoped 0.4.51 beta.** Verify final Linux and
+  Windows runtime archives, exact-head CI and package checksums, then publish
+  immutable GitHub assets. The installed RX5500/Intel/NVIDIA evidence remains
+  host- and path-specific; no universal full-GPU or live-rate claim.
+
 PUBLISH-002 (Web owner),2026-12-09: user authorizes0.4.40 source/runtime beta
 publication. Revalidate native contracts and deterministic Linux/Windows
 packages, preserve recorded per-host physical scope and unchanged engines.
@@ -25,7 +30,38 @@ requested Windows FFmpeg/MIM consumer qualification only. No full-vendor claim.
 
 ## Windows/WSL commissioning status
 
-- [ ] **MIM-INTEL-WSL-001 - Intel185 runtime-rate integration remains OPEN.**
+- [ ] **MIM-ADAPTER-001 / STOCK-020 — mixed-GPU WSL selection.** Source now
+  compares the requested Mesa adapter substring with the actual VAAPI driver
+  name before accepting any hardware preflight, including when preflight is
+  administratively disabled. Its preflight cache identity includes adapter,
+  WSL boot and driver state. Focused C++ bridge/source tests pass; the normal
+  SageTV manager installed the guard on mixed-GPU `.185` and affected Non-Pro
+  Fixed plus Chromium/WebKit HLS start/seek/EOF pass with actual RX5500
+  hardware-encode identity. `AMD` alone is refused; `Radeon` matches the
+  observed adapter. Do not credit older AMD-requested runs without identity.
+  MIM0.4.47 now uses generic selected-device/driver/engine identity and an
+  explicit packet-measured test instead of hardcoding this host/card. Private
+  `.185` manager `.3` passes installed 6004/2017/2493 kbps for
+  6000/2000/2500, one encoder and clean decode. Chromium/WebKit each pass
+  two in-place HLS steps, decoded playback, seek and EOF; capability revision1
+  survives an unchanged WSL boot. MIM0.4.51 subsequently fixes the observed
+  2500 kbps cold-start assertion by starting the same encoder at 1000 kbps
+  and raising it after its first segment, only for qualified completed-file
+  AMD WSL Direct HLS without client adaptation. Installed Non-Pro fixed-rate
+  and adaptive-rate A/V/seek/EOF pass; fixed-rate H.264 packets reach the
+  requested 2500 kbps range. Chromium/WebKit fixed-rate start/seek/EOF pass.
+  The site runtime-rate opt-in is restored off. The completed-file Non-Pro
+  active-rate row is closed. Installed Chromium/WebKit caption-after-seek and
+  real growing-recording Non-Pro Push/Fixed/Direct/HLS playback subsequently
+  passed on `.185`; the MCP capture-input path is no longer blocked. A fresh
+  Chrome live-rate test found `inPlace=false` because Web feeds the growing
+  file via `pipe:0`, which cannot share FFmpeg stdin with the current control
+  protocol. No live rate change was submitted; HLS stream switching remains
+  its negotiated fallback. Do not infer a general AMD driver pass. Evidence: stock owner
+  `workspace/sagetvopen-sagetv-server-java11-gpu/output/results/STOCK-020/ADAPTER_IDENTITY_20261216.md`
+  and `AMD185_GROWING_RATE_BOUNDARY_20261217.md`.
+
+- [ ] **MIM-INTEL-WSL-001 - deferred Intel185 upstream driver and source limits.**
   **2026-12-15 follow-up:** MIM0.4.43 replaced the EOF guard's exact
   host/driver predicate with generic WSL D3D12 VA-API detection while retaining
   completed-source, H.264 output, caption and finite-bound safeguards and the

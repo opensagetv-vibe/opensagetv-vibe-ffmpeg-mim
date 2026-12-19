@@ -6,13 +6,13 @@ source "$ROOT/settings.ini"
 test "${SAGETV_FFMPEG_TAG:?}" = "$FFMPEG_TAG"
 test "${SAGETV_FFMPEG_COMMIT:?}" = "$FFMPEG_COMMIT"
 test "$(cat /opt/sagetv/src/ffmpeg/RELEASE)" = "9.0.1"
-DEST="$ROOT/../../artifacts/opensagetv-vibe-ffmpeg-mim/active/MIM-SEEK-002/pinned-libs"
+DEST="$ROOT/../../workspace/opensagetv-vibe-ffmpeg-mim/tmp/active/MIM-SEEK-002/pinned-libs"
 if test -e "$DEST"; then
   test "${1:-}" = --resume || { echo 'Existing build: use explicit --resume after inspection'; exit 2; }
   test ! -L "$DEST" && test -d "$DEST/build" && test -d "$DEST/prefix"
 fi
 mkdir -p "$DEST/build" "$DEST/prefix"
-before="$(sha256sum "$ROOT/output/linux-x64/ffmpeg.real" "$ROOT/output/linux-x64/ffprobe")"
+before="$(sha256sum "$ROOT/../../workspace/opensagetv-vibe-ffmpeg-mim/output/linux-x64/ffmpeg.real" "$ROOT/../../workspace/opensagetv-vibe-ffmpeg-mim/output/linux-x64/ffprobe")"
 export PKG_CONFIG_PATH=/opt/sagetv/targets/linux64/ffbuild/lib/pkgconfig
 cd "$DEST/build"
 /opt/sagetv/src/ffmpeg/configure \
@@ -35,7 +35,7 @@ cd "$DEST/build"
   --extra-libs='-lstdc++ -ldl -lpthread'
 make -j4
 make install
-after="$(sha256sum "$ROOT/output/linux-x64/ffmpeg.real" "$ROOT/output/linux-x64/ffprobe")"
+after="$(sha256sum "$ROOT/../../workspace/opensagetv-vibe-ffmpeg-mim/output/linux-x64/ffmpeg.real" "$ROOT/../../workspace/opensagetv-vibe-ffmpeg-mim/output/linux-x64/ffprobe")"
 test "$before" = "$after"
 printf 'pinned_tag=%s\npinned_commit=%s\nqualified_engines_unchanged=true\n' "$FFMPEG_TAG" "$FFMPEG_COMMIT" > "$DEST/BUILD.txt"
 echo 'PASS qualification-only pinned libraries built; current engines unchanged'

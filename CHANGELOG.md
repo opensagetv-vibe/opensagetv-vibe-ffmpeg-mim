@@ -1,5 +1,50 @@
 # Changelog
 
+## 0.4.51 beta candidate — RX5500 WSL VAAPI cold-start correction (2026-12-19)
+
+- On qualified AMD WSL D3D12 VA-API completed-file Direct HLS, avoid the
+  observed cold-start assertion at 1250-2500 kbps by starting the same encoder
+  at 1000 kbps and requesting the configured rate in place after its first
+  completed segment. This is default-on for that exact path and can be opted
+  out with `stdinctrl.wsl_vaapi_warm_start=false`; adaptive client control,
+  live/growing input, other GPUs and stock FFmpeg are unchanged.
+- The installed private plugin passed Non-Pro fixed/adaptive A/V, seeks and
+  EOF, plus Chromium/WebKit fixed HLS start/seek/EOF. Packet measurements
+  confirm a stable 2500 kbps-range output after warm-up; separate same-process
+  2500/4000/8000 kbps trials decoded cleanly. This is not a broad AMD driver
+  or live-source qualification.
+
+## 0.4.49 private WSL VAAPI Direct caption-tap candidate (2026-12-17)
+
+- Keep the original-video caption side channel mandatory for completed Direct
+  HLS; omit duplicate A/53 into the H.264 VAAPI encoder on that path only.
+  The same Android source previously ended at a Mesa assertion before media.
+  Affected physical startup/rate/seek/EOF gates are required before release.
+
+## 0.4.48 private WSL measured-proof cache correction (2026-12-17)
+
+- Key measured VAAPI rate proof by stable device numbers, selected GPU,
+  driver/engine identity instead of WSL-recreated inode timestamps. Installed
+  RX5500 proof survived an actual WSL stop/start; high/low/recovery packet
+  bitrates and clean decode passed. A changed driver or runtime failure still
+  invalidates the proof. This corrects the 0.4.47 restart claim below.
+
+## 0.4.47 private RX5500 VA-API rate follow-up (2026-12-17; not published)
+
+- Add an administrator-invoked, bounded hardware test that admits a selected
+  VA-API encoder only after measuring one process at high/low/recovery packet
+  bitrates with continuous timestamps and clean decode. Ordinary playback and
+  capability queries never run this test.
+- Cache the measured result by engine, selected GPU, driver and relevant rate
+  environment rather than the INI copy or WSL boot ID. Hardware/driver changes
+  and failed runtime output still invalidate it. No card or host address is
+  hardcoded.
+- Installed stock `.185` RX5500 plugin test passes 6004/2017/2493 kbps for
+  6000/2000/2500 requests, and Chromium/WebKit HLS pass two in-place steps
+  with decoded playback, seek and EOF. Other clients and live/growing sources retain
+  their own qualification gates. Stock Core, bundled FFmpeg and engines are
+  unchanged.
+
 ## 0.4.43 private WSL D3D12 follow-up (2026-12-15; not published)
 
 - Scope the completed-file HLS EOF guard by detected WSL D3D12 VA-API

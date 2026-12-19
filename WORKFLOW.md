@@ -16,22 +16,28 @@ historical; see `workspace/shared/output/STOCK-CLEANUP-001/LAYOUT_MOVES.jsonl`
 for the hash-verified relocation map. Shared scripts now live in
 `projects/shared/scripts/`, but this project's initializer is self-contained.
 
-## Central artifact storage (workspace override, 2026-12-09)
+## Task evidence lifecycle (current workspace layout)
 
-Raw recordings, screenshots and session logs are not project content. In the
-managed workspace use `../../artifacts/opensagetv-vibe-ffmpeg-mim/active/<task-ID>/` for ongoing
-evidence, `../../artifacts/temp/` for disposable staging, and workspace-root
-`deleteme/` for retired data. Preserve compact outcomes in this project's
-`artifacts/results/<task-ID>/`. Do not recreate old project-local capture roots
-or junctions. Existing historical raw paths map through the workspace
-STOCK-CLEANUP-001 relocation/retirement receipts. For older tools, supply or
-update the explicit central output path before reuse. Source, canonical
-fixtures, credentials, pairing identities, caches and current delivery/build
-interfaces remain maintained inputs, not blanket cleanup targets.
+Use this project's `python workspace.py` before writing task data. Active raw
+captures, logs and staging belong in `../../workspace/opensagetv-vibe-ffmpeg-mim/tmp/active/<task-ID>/`;
+compact results belong in `../../workspace/opensagetv-vibe-ffmpeg-mim/output/results/<task-ID>/`.
+The root `../../artifacts/` path and project-local `artifacts/` capture roots
+are legacy paths, not destinations for new output. Update old tool arguments
+before running them; do not recreate those folders.
 
-Use workspace `scripts/workspace-artifacts.py path|audit|retire` and
-`artifacts/README.md`; retire completed task data in the same session after
-recording results. This supersedes older project-local raw-capture paths below.
+At task closure, preserve the compact result and any unresolved failure or
+canonical input. Preview `python -B ../shared/scripts/workspace-artifacts.py
+retire --project opensagetv-vibe-ffmpeg-mim --task TASK-001 --reason "completed and reviewed"`,
+then rerun with `--execute` in the same session after checking the exact
+source/destination. This moves redundant raw data to
+`../../workspace/_deleteme/opensagetv-vibe-ffmpeg-mim/tmp/active/<task-ID>/` with a verified
+receipt; it never permanently deletes it. If evidence is mixed, first isolate
+only the reviewed redundant files and use the exact-path retirement tool.
+Run `python -B ../shared/scripts/workspace-artifacts.py audit` after the test
+session to catch old roots and result-backed raw folders that still need review.
+A result is a review candidate, not automatic proof that all raw data is safe
+to retire. The canonical cleanup report is
+`../../workspace/shared/output/CLEANUP_REPORT.md`.
 
 
 Growing MPEG-TS seeks need source-content proof, not only advancing decoder

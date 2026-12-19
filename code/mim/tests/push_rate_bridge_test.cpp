@@ -221,6 +221,9 @@ int main(int argc,char** argv){
     vabridge.observe("[h264_vaapi @ 1] SageTV VAAPI rate submitted target=2000000\n");
     atomic_write_text(vabridge.progress,"out_time_us=7000000\n");vabridge.poll();assert(vabridge.state=="applied");
     vabridge.observe("[h264_vaapi @ 1] Failed to render parameter buffer\n");vabridge.poll();assert(vabridge.state=="unconfirmed");vabridge.stop();
+    assert(wsl_d3d12_adapter_name("[VAAPI] VAAPI driver: Mesa Gallium driver 26.2.4 for D3D12 (Radeon RX 5500).\n")=="Radeon RX 5500");
+    assert(wsl_d3d12_adapter_name("[VAAPI] VAAPI driver: Mesa Gallium driver 26.2.4 for D3D12 (Intel(R) UHD Graphics 770).\n")=="Intel(R) UHD Graphics 770");
+    assert(wsl_d3d12_adapter_name("no VAAPI driver available").empty());
     assert(vaapi_rate_profile_qualified(true,"Mesa Gallium driver 26.2.4-1ubuntu1~26.04.1 for D3D12 (AMD Radeon RX 5500)."));
     assert(!vaapi_rate_profile_qualified(false,"Mesa Gallium driver 26.2.4-1ubuntu1~26.04.1 for D3D12 (AMD Radeon RX 5500)."));
     assert(!vaapi_rate_profile_qualified(true,"Mesa Gallium driver 26.2.5-1 for D3D12 (AMD Radeon RX 5500)."));
@@ -255,8 +258,10 @@ int main(int argc,char** argv){
     atomic_write_text(rateproof,std::string(20,'1'));assert(!vaapi_rate_cached(rateproof));
     fs::remove(rateproof);fs::create_symlink(root/"unrelated",rateproof);assert(!vaapi_rate_cached(rateproof));fs::remove(rateproof);
     const auto key1=vaapi_rate_cache_file(root/"fake-engine");
-    {std::ofstream marker(root/"ffmpeg.real.ini");marker<<"hardware=changed";}
-    assert(vaapi_rate_cache_file(root/"fake-engine")!=key1);
+    {std::ofstream marker(root/"ffmpeg.real.ini");marker<<"logging=changed";}
+    // Unrelated copied-INI/logging changes must not lose the physical encoder
+    // proof; selected device, driver and adapter flags are keyed above.
+    assert(vaapi_rate_cache_file(root/"fake-engine")==key1);
 #ifndef _WIN32
     for(const auto& flag:{"D3D12_MPEG2_EXPERIMENTAL","D3D12_VIDEO_ENCODE_SINGLE_LIST","D3D12_CQP_INITIAL_STATE","D3D12_H264_CBR_CHANGE_AT_IDR"}) {
         const char* original=std::getenv(flag);const std::string saved=original?original:"";const bool present=original;
