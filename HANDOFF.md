@@ -1,5 +1,13 @@
 # Handoff
 
+## 2026-12-19 scoped 0.4.51 beta release
+
+The [0.4.51 beta](https://github.com/opensagetv-vibe/opensagetv-vibe-ffmpeg-mim/releases/tag/v0.4.51)
+is published from exact source `fa240c4`; repository CI, Linux/Windows
+runtime builds and focused wrapper/media/caption/seek tests pass. Both release
+archives were independently downloaded and SHA-256 matched. This does not
+broaden the installed RX5500/Intel/NVIDIA host/source qualifications below.
+
 ## STOCK-020 RX5500 fixed-rate cold-start correction, 2026-12-17
 
 MIM 0.4.51 is installed through the plugin manager on the stock `.185` AMD

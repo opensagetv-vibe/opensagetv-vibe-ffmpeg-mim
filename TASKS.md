@@ -1,10 +1,5 @@
 # OpenSageTV Vibe FFmpeg/MIM tasks
 
-- [ ] **MIM-RELEASE-051 — publish scoped 0.4.51 beta.** Verify final Linux and
-  Windows runtime archives, exact-head CI and package checksums, then publish
-  immutable GitHub assets. The installed RX5500/Intel/NVIDIA evidence remains
-  host- and path-specific; no universal full-GPU or live-rate claim.
-
 PUBLISH-002 (Web owner),2026-12-09: user authorizes0.4.40 source/runtime beta
 publication. Revalidate native contracts and deterministic Linux/Windows
 packages, preserve recorded per-host physical scope and unchanged engines.
@@ -121,6 +116,13 @@ requested Windows FFmpeg/MIM consumer qualification only. No full-vendor claim.
 - [ ] Pass repeated real-client channel-change commissioning and retain
   `MIM_ENABLED=false` until every live-playback gate passes.
 ## Checklist change ledger
+
+- [x] **MIM-RELEASE-051 — scoped 0.4.51 beta published (2026-12-19).**
+  Linux/Windows builds, wrapper/media/caption/seek tests, deterministic package
+  tests and exact-head `fa240c4` CI pass. Both GitHub release archives were
+  independently downloaded and SHA-256 matched to the local build; redundant
+  downloads were removed. Installed RX5500/Intel/NVIDIA evidence remains
+  host- and path-specific; no universal full-GPU or live-rate claim.
 
 - [x] **MIM-WIN-004 - RTX2060 Windows172 MIM40 affected qualification.**
   Same original226 machine/SSH pin, user returns NVIDIA at172. Verify exact
